@@ -11,6 +11,8 @@ import { Repulsion } from './definitions/Repulsion';
 import { IonOrbs } from './definitions/IonOrbs';
 import { CritChance } from './definitions/CritChance';
 import { CritDamage } from './definitions/CritDamage';
+import { ArcCoil } from './definitions/ArcCoil';
+import { NovaMissiles } from './definitions/NovaMissiles';
 
 export class UpgradeManager {
     static upgrades: Upgrade[] = [
@@ -24,6 +26,8 @@ export class UpgradeManager {
         BulletSize,
         Repulsion,
         IonOrbs,
+        ArcCoil,
+        NovaMissiles,
         CritChance,
         CritDamage
     ];

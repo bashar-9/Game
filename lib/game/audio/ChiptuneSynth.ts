@@ -17,7 +17,16 @@ export type SfxName =
     | 'upgrade_select'
     | 'upgrade_reroll'
     | 'menu_open'
-    | 'game_over';
+    | 'game_over'
+    | 'emp_nuke'
+    | 'medkit'
+    | 'time_freeze'
+    | 'lightning'
+    | 'missile'
+    | 'crate_break'
+    | 'terminal_tick'
+    | 'terminal_capture'
+    | 'combo_up';
 
 const PENTATONIC_COMBO_FREQS = [
     523.25, // C5
@@ -42,6 +51,10 @@ const MIN_COOLDOWN_MS: Partial<Record<SfxName, number>> = {
     damage: 90,
     dash: 100,
     boost: 250,
+    lightning: 65,
+    missile: 60,
+    terminal_tick: 80,
+    combo_up: 60,
 };
 
 /**
@@ -381,6 +394,82 @@ export class ChiptuneSynth {
                     this.spawnTone(dest, 'sawtooth', freq, endF, start, dur, 0.28 * gainMult, 'linear');
                     this.spawnTone(dest, 'triangle', freq * 0.5, endF * 0.5, start, dur, 0.26 * gainMult, 'linear');
                 });
+                break;
+            }
+            case 'emp_nuke': {
+                // Deep dramatic 8-bit sub-bass drop + sweeping white-noise shockwave burst
+                this.spawnTone(dest, 'triangle', 180, 28, t, 0.55, 0.42 * gainMult, 'exp');
+                this.spawnTone(dest, 'pulse125', 440, 55, t, 0.45, 0.28 * gainMult, 'exp');
+                this.spawnNoise(dest, t, 0.60, 0.38 * gainMult, 0.35, 'lowpass', 2800, 140, false);
+                this.spawnNoise(dest, t + 0.03, 0.22, 0.22 * gainMult, 0.9, 'bandpass', 1800, 320, true);
+                break;
+            }
+            case 'medkit': {
+                // Warm 4-note ascending major 8-bit heal chime (C5-E5-G5-C6)
+                const healNotes = [523.25, 659.25, 783.99, 1046.5];
+                healNotes.forEach((freq, idx) => {
+                    const isLast = idx === healNotes.length - 1;
+                    const start = t + idx * 0.055;
+                    const dur = isLast ? 0.18 : 0.075;
+                    this.spawnTone(dest, 'triangle', freq, freq, start, dur, 0.28 * gainMult, 'linear');
+                    this.spawnTone(dest, 'pulse25', freq * 2, freq * 2, start, dur * 0.8, 0.12 * gainMult, 'linear');
+                });
+                break;
+            }
+            case 'time_freeze': {
+                // Sparkling high crystalline descending pitch-bend + frozen glass shimmer
+                this.spawnTone(dest, 'pulse125', 2637.02 * p, 880 * p, t, 0.32, 0.24 * gainMult, 'exp');
+                this.spawnTone(dest, 'triangle', 1975.53 * p, 659.25 * p, t + 0.025, 0.34, 0.24 * gainMult, 'exp');
+                this.spawnTone(dest, 'sine', 3520, 1760, t + 0.05, 0.25, 0.18 * gainMult, 'exp');
+                this.spawnNoise(dest, t, 0.28, 0.16 * gainMult, 1.5, 'highpass', 3200, 5200, true);
+                break;
+            }
+            case 'lightning': {
+                // Crisp snappy square-wave electric zap/crackle
+                this.spawnTone(dest, 'pulse125', 1850 * p, 320 * p, t, 0.07, 0.28 * gainMult, 'exp');
+                this.spawnTone(dest, 'sawtooth', 1120 * p, 240 * p, t + 0.01, 0.055, 0.18 * gainMult, 'exp');
+                this.spawnNoise(dest, t, 0.055, 0.18 * gainMult, 1.6, 'bandpass', 3400, 1400, true);
+                break;
+            }
+            case 'missile': {
+                // Punchy noise + rising pitch whoosh launch
+                this.spawnTone(dest, 'triangle', 220 * p, 90 * p, t, 0.06, 0.28 * gainMult, 'exp');
+                this.spawnTone(dest, 'pulse25', 280 * p, 780 * p, t + 0.01, 0.14, 0.22 * gainMult, 'exp');
+                this.spawnNoise(dest, t, 0.16, 0.22 * gainMult, 0.85, 'bandpass', 700, 2200, false);
+                break;
+            }
+            case 'crate_break': {
+                // Woody/metallic 8-bit crunch + coin-pop sparkle
+                this.spawnTone(dest, 'triangle', 190 * p, 65 * p, t, 0.07, 0.30 * gainMult, 'exp');
+                this.spawnNoise(dest, t, 0.09, 0.24 * gainMult, 0.75, 'bandpass', 1800, 450, true);
+                this.spawnTone(dest, 'pulse25', 1174.66 * p, 1174.66 * p, t + 0.04, 0.045, 0.20 * gainMult, 'linear');
+                this.spawnTone(dest, 'pulse25', 1567.98 * p, 1567.98 * p, t + 0.075, 0.075, 0.22 * gainMult, 'linear');
+                break;
+            }
+            case 'terminal_tick': {
+                // Subtle rhythmic high-tech sonar ping as terminal charges
+                this.spawnTone(dest, 'sine', 1318.51 * p, 1318.51 * p, t, 0.065, 0.18 * gainMult, 'linear');
+                this.spawnTone(dest, 'pulse125', 2637.02 * p, 2637.02 * p, t, 0.04, 0.07 * gainMult, 'linear');
+                break;
+            }
+            case 'terminal_capture': {
+                // Triumphant 5-note arcade chord fanfare
+                const capNotes = [523.25, 659.25, 783.99, 987.77, 1318.51];
+                capNotes.forEach((freq, idx) => {
+                    const isLast = idx === capNotes.length - 1;
+                    const start = t + idx * 0.055;
+                    const dur = isLast ? 0.28 : 0.08;
+                    this.spawnTone(dest, 'pulse25', freq, freq, start, dur, 0.28 * gainMult, 'linear');
+                    this.spawnTone(dest, 'triangle', freq * 0.5, freq * 0.5, start, dur, 0.22 * gainMult, 'linear');
+                });
+                this.spawnTone(dest, 'pulse125', 1567.98, 1567.98, t + 0.22, 0.26, 0.16 * gainMult, 'linear');
+                break;
+            }
+            case 'combo_up': {
+                // Snappy rising 2-note arcade tier-up ding
+                this.spawnTone(dest, 'pulse25', 880 * p, 880 * p, t, 0.045, 0.24 * gainMult, 'linear');
+                this.spawnTone(dest, 'pulse25', 1318.51 * p, 1318.51 * p, t + 0.042, 0.09, 0.28 * gainMult, 'linear');
+                this.spawnTone(dest, 'triangle', 1760 * p, 1760 * p, t + 0.042, 0.08, 0.15 * gainMult, 'linear');
                 break;
             }
         }

@@ -29,6 +29,7 @@ const UNIT_SPRITE_KEYS: ReadonlySet<SpriteKey> = new Set<SpriteKey>([
     'enemy_shooter',
     'enemy_splitter',
     'enemy_boss',
+    'prop_supply_crate',
 ]);
 
 const SPRITE_DIMENSIONS: Record<SpriteKey, readonly [number, number]> = {
@@ -52,6 +53,7 @@ const SPRITE_DIMENSIONS: Record<SpriteKey, readonly [number, number]> = {
     bullet_player: [16, 16],
     bullet_crit: [16, 16],
     bullet_enemy: [16, 16],
+    bullet_missile: [16, 16],
     ion_orb: [24, 24],
     pickup_xp_1: [16, 16],
     pickup_xp_2: [16, 16],
@@ -59,6 +61,11 @@ const SPRITE_DIMENSIONS: Record<SpriteKey, readonly [number, number]> = {
     pickup_double_stats: [24, 24],
     pickup_invulnerability: [24, 24],
     pickup_magnet: [24, 24],
+    pickup_emp_nuke: [24, 24],
+    pickup_medkit: [24, 24],
+    pickup_time_freeze: [24, 24],
+    prop_supply_crate: [32, 32],
+    prop_terminal: [32, 32],
     hero_banner: [64, 36],
 };
 
@@ -313,6 +320,17 @@ function drawFallbackSprite(key: SpriteKey): HTMLCanvasElement {
             ctx.fillRect(7, 7, 2, 2);
             break;
         }
+        case 'bullet_missile': {
+            ctx.fillStyle = '#05070e';
+            ctx.fillRect(1, 4, 14, 8);
+            ctx.fillStyle = '#ff2a6d';
+            ctx.fillRect(2, 3, 4, 10);
+            ctx.fillStyle = '#ffb703';
+            ctx.fillRect(4, 5, 7, 6);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(10, 6, 4, 4);
+            break;
+        }
         case 'ion_orb': {
             ctx.fillStyle = '#05070e';
             ctx.fillRect(4, 4, 16, 16);
@@ -371,6 +389,66 @@ function drawFallbackSprite(key: SpriteKey): HTMLCanvasElement {
             ctx.fillStyle = '#00f5d4';
             ctx.fillRect(4, 4, 6, 4);
             ctx.fillRect(14, 4, 6, 4);
+            break;
+        }
+        case 'pickup_emp_nuke': {
+            ctx.fillStyle = '#05070e';
+            ctx.fillRect(3, 3, 18, 18);
+            ctx.fillStyle = '#00e5ff';
+            ctx.fillRect(5, 5, 14, 14);
+            ctx.fillStyle = '#05070e';
+            ctx.fillRect(8, 8, 8, 8);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(10, 6, 4, 12);
+            ctx.fillRect(6, 10, 12, 4);
+            break;
+        }
+        case 'pickup_medkit': {
+            ctx.fillStyle = '#05070e';
+            ctx.fillRect(3, 4, 18, 16);
+            ctx.fillStyle = '#e2e8f0';
+            ctx.fillRect(4, 5, 16, 14);
+            ctx.fillStyle = '#22c55e';
+            ctx.fillRect(10, 7, 4, 10);
+            ctx.fillRect(7, 10, 10, 4);
+            break;
+        }
+        case 'pickup_time_freeze': {
+            ctx.fillStyle = '#05070e';
+            ctx.fillRect(4, 2, 16, 20);
+            ctx.fillStyle = '#00e5ff';
+            ctx.fillRect(6, 4, 12, 16);
+            ctx.fillStyle = '#a5f3fc';
+            ctx.fillRect(8, 6, 8, 12);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(10, 10, 4, 4);
+            break;
+        }
+        case 'prop_supply_crate': {
+            ctx.fillStyle = '#05070e';
+            ctx.fillRect(2, 2, 28, 28);
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(4, 4, 24, 24);
+            ctx.fillStyle = '#ffb703';
+            ctx.fillRect(4, 4, 24, 3);
+            ctx.fillRect(4, 25, 24, 3);
+            ctx.fillRect(13, 13, 6, 6);
+            ctx.fillStyle = '#00f5d4';
+            ctx.fillRect(14, 14, 4, 4);
+            break;
+        }
+        case 'prop_terminal': {
+            ctx.fillStyle = '#05070e';
+            ctx.fillRect(4, 2, 24, 28);
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(6, 4, 20, 24);
+            ctx.fillStyle = '#00f5d4';
+            ctx.fillRect(8, 7, 16, 10);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(10, 9, 6, 2);
+            ctx.fillStyle = '#ffb703';
+            ctx.fillRect(10, 21, 4, 4);
+            ctx.fillRect(18, 21, 4, 4);
             break;
         }
         case 'hero_banner': {

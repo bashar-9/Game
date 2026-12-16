@@ -4,7 +4,62 @@ export type { EnemyAIState, EnemyType, IEnemy };
 
 export type DifficultyMode = 'easy' | 'medium' | 'hard';
 export type BannerType = 'wave' | 'elite' | 'boss' | 'info';
-export type PowerupKind = 'double_stats' | 'invulnerability' | 'magnet';
+export type PowerupKind = 'double_stats' | 'invulnerability' | 'magnet' | 'emp_nuke' | 'medkit' | 'time_freeze';
+export type QualityMode = 'auto' | 'high' | 'lite';
+
+export interface SupplyCrate {
+    id: number;
+    x: number;
+    y: number;
+    hp: number;
+    maxHp: number;
+    radius: number;
+    hitFlashTimer: number;
+    active: boolean;
+}
+
+export interface OverchargeTerminal {
+    id: number;
+    x: number;
+    y: number;
+    radius: number;
+    progress: number;
+    active: boolean;
+    label: string;
+    pulsePhase: number;
+}
+
+export interface ShockwaveEffect {
+    x: number;
+    y: number;
+    radius: number;
+    maxRadius: number;
+    color: string;
+    life: number;
+    maxLife: number;
+    lineWidth: number;
+}
+
+export interface LightningArc {
+    points: Array<{ x: number; y: number }>;
+    color: string;
+    life: number;
+    maxLife: number;
+}
+
+export interface SeekerMissile {
+    x: number;
+    y: number;
+    prevX: number;
+    prevY: number;
+    vx: number;
+    vy: number;
+    rotation: number;
+    prevRotation: number;
+    damage: number;
+    blastRadius: number;
+    life: number;
+}
 
 export interface DevConfig {
     level: number;
@@ -71,6 +126,10 @@ export interface PlayerCallbacks {
     hasInvulnerabilityShield?: () => boolean;
     onCreateParticles: (x: number, y: number, count: number, color: string) => void;
     onPlayerDamaged?: () => void;
+    onEmpNuke?: () => void;
+    onMedkit?: (healAmount: number) => void;
+    onMagnetVacuum?: () => void;
+    onTimeFreeze?: (durationFrames: number) => void;
 }
 
 export interface IPlayer {
@@ -98,6 +157,12 @@ export interface IPlayer {
     regen: number;
     repulsionLevel: number;
     ionOrbsLevel?: number;
+    arcCoilLevel?: number;
+    novaMissilesLevel?: number;
+    hasLockedTarget?: boolean;
+    lockedTargetX?: number;
+    lockedTargetY?: number;
+    comboCritBonus?: number;
     modifiers: { damage: number; attackSpeed: number };
     critChance: number;
     critMultiplier: number;
@@ -123,4 +188,5 @@ export interface JoystickState {
     dx: number;
     dy: number;
     id: number | null;
+    maxRadius?: number;
 }

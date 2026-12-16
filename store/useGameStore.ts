@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { BannerType, PerfStats } from '@/lib/game/types';
+import type { BannerType, PerfStats, QualityMode } from '@/lib/game/types';
 
 export interface HudSnapshot {
     hp: number;
@@ -21,6 +21,11 @@ export interface HudSnapshot {
     dashCooldownPct: number;
     perfStats: PerfStats;
     pendingRerollPoints?: number;
+    comboCount: number;
+    comboMultiplier: number;
+    comboTimerPct: number;
+    timeFreezeActive: boolean;
+    activeTerminalProgress: number;
 }
 
 interface GameState {
@@ -49,6 +54,15 @@ interface GameState {
     bannerType: BannerType;
     perfStats: PerfStats;
 
+    // Combo, Time Freeze, Terminal & Quality / Mobile HUD
+    comboCount: number;
+    comboMultiplier: number;
+    comboTimerPct: number;
+    timeFreezeActive: boolean;
+    activeTerminalProgress: number;
+    qualityMode: QualityMode;
+    isMobileViewport: boolean;
+
     // Reroll System
     rerolls: number;
     rerollPoints: number;
@@ -65,6 +79,8 @@ interface GameState {
     setUpgradeMenu: (open: boolean) => void;
     setDamage: (damage: number) => void;
     setBanner: (text: string | null, type?: BannerType) => void;
+    setQualityMode: (mode: QualityMode) => void;
+    setIsMobileViewport: (isMobile: boolean) => void;
     syncHudSnapshot: (snapshot: Partial<HudSnapshot>) => void;
 
     activePowerups: Record<string, number>;
@@ -133,6 +149,14 @@ export const useGameStore = create<GameState>((set, get) => ({
     bannerType: 'info',
     perfStats: { ...DEFAULT_PERF_STATS },
 
+    comboCount: 0,
+    comboMultiplier: 1,
+    comboTimerPct: 0,
+    timeFreezeActive: false,
+    activeTerminalProgress: 0,
+    qualityMode: 'auto',
+    isMobileViewport: false,
+
     rerolls: 3,
     rerollPoints: 0,
     paidRerollCount: 0,
@@ -148,6 +172,8 @@ export const useGameStore = create<GameState>((set, get) => ({
     setUpgradeMenu: (isUpgradeMenuOpen) => set({ isUpgradeMenuOpen }),
     setDamage: (damage) => set({ damage }),
     setBanner: (bannerText, bannerType = 'info') => set({ bannerText, bannerType }),
+    setQualityMode: (qualityMode) => set({ qualityMode }),
+    setIsMobileViewport: (isMobileViewport) => set({ isMobileViewport }),
     syncHudSnapshot: (snapshot) => set((state) => {
         const { pendingRerollPoints, ...rest } = snapshot;
         return {
@@ -191,6 +217,11 @@ export const useGameStore = create<GameState>((set, get) => ({
         bannerText: null,
         bannerType: 'info',
         perfStats: { ...DEFAULT_PERF_STATS },
+        comboCount: 0,
+        comboMultiplier: 1,
+        comboTimerPct: 0,
+        timeFreezeActive: false,
+        activeTerminalProgress: 0,
         rerolls: 3,
         rerollPoints: 0,
         paidRerollCount: 0,

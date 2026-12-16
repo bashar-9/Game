@@ -560,6 +560,134 @@ function Crosshair({ size = 24, className, style }: IconProps) {
 }
 
 
+/** arc_coil / TESLA_ARC — chain-lightning coil, cyan/electric blue */
+function ArcCoil({ size = 24, className, style }: IconProps) {
+    const id = 'ac' + React.useId().replace(/:/g, '');
+    return (
+        <svg width={size} height={size} viewBox="0 0 32 32" fill="none" className={className} style={style}>
+            <defs>
+                <linearGradient id={`${id}g`} x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+                    <stop stopColor="#ccffff" />
+                    <stop offset="0.5" stopColor="#00f5d4" />
+                    <stop offset="1" stopColor="#0284c7" />
+                </linearGradient>
+                <filter id={`${id}gl`}><feGaussianBlur stdDeviation="1.2" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+            </defs>
+            <g filter={`url(#${id}gl)`}>
+                {/* Coil base */}
+                <rect x="12" y="21" width="8" height="7" rx="1" fill="#0284c7" fillOpacity="0.35" stroke="#00f5d4" strokeWidth="1.6" />
+                <line x1="11" y1="24" x2="21" y2="24" stroke="#38bdf8" strokeWidth="1.2" />
+                <line x1="16" y1="15" x2="16" y2="21" stroke="#00f5d4" strokeWidth="2.2" strokeLinecap="round" />
+                <circle cx="16" cy="13" r="3.5" fill="#00f5d4" fillOpacity="0.3" stroke="#ccffff" strokeWidth="1.6" />
+                {/* Lightning arcs */}
+                <path d="M13 11L7 7L10 4L4 3" stroke={`url(#${id}g)`} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M19 11L25 7L22 4L28 3" stroke={`url(#${id}g)`} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M16 9V3" stroke="#ccffff" strokeWidth="1.6" strokeLinecap="round" />
+            </g>
+        </svg>
+    );
+}
+
+/** nova_missiles / NOVA_SALVO — twin homing warheads, amber/crimson */
+function NovaMissiles({ size = 24, className, style }: IconProps) {
+    const id = 'nm' + React.useId().replace(/:/g, '');
+    return (
+        <svg width={size} height={size} viewBox="0 0 32 32" fill="none" className={className} style={style}>
+            <defs>
+                <linearGradient id={`${id}g`} x1="4" y1="28" x2="28" y2="4" gradientUnits="userSpaceOnUse">
+                    <stop stopColor="#ffb703" />
+                    <stop offset="1" stopColor="#ff2a6d" />
+                </linearGradient>
+                <filter id={`${id}gl`}><feGaussianBlur stdDeviation="1.2" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+            </defs>
+            <g filter={`url(#${id}gl)`}>
+                {/* Main warhead */}
+                <path d="M26 6L18 8L11 15L17 21L24 14L26 6Z" fill={`url(#${id}g)`} fillOpacity="0.3" stroke={`url(#${id}g)`} strokeWidth="1.8" strokeLinejoin="round" />
+                <path d="M11 15L7 15L10 19" stroke="#ff5e3a" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M17 21L17 25L13 22" stroke="#ff5e3a" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                {/* Exhaust flame */}
+                <path d="M11 21L5 27" stroke="#ffb703" strokeWidth="2.5" strokeLinecap="round" />
+                <path d="M8 19L4 23" stroke="#ff2a6d" strokeWidth="1.5" strokeLinecap="round" opacity="0.8" />
+                <path d="M13 24L9 28" stroke="#ff2a6d" strokeWidth="1.5" strokeLinecap="round" opacity="0.8" />
+                {/* Nose spark */}
+                <circle cx="24" cy="8" r="1.5" fill="#fffbeb" />
+            </g>
+        </svg>
+    );
+}
+
+/** emp_nuke / EMP_NUKE — shockwave blast core, cyan/gold */
+function EmpNuke({ size = 24, className, style }: IconProps) {
+    const id = 'en' + React.useId().replace(/:/g, '');
+    return (
+        <svg width={size} height={size} viewBox="0 0 32 32" fill="none" className={className} style={style}>
+            <defs>
+                <radialGradient id={`${id}g`} cx="50%" cy="50%">
+                    <stop offset="0%" stopColor="#ffb703" />
+                    <stop offset="100%" stopColor="#00f5d4" />
+                </radialGradient>
+                <filter id={`${id}gl`}><feGaussianBlur stdDeviation="1.3" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+            </defs>
+            <g filter={`url(#${id}gl)`}>
+                <circle cx="16" cy="16" r="12" stroke="#00f5d4" strokeWidth="1.6" strokeDasharray="4 3" />
+                <circle cx="16" cy="16" r="7.5" stroke="#ffb703" strokeWidth="1.8" fill="#00f5d4" fillOpacity="0.12" />
+                <circle cx="16" cy="16" r="3" fill={`url(#${id}g)`} />
+                <path d="M16 2V7M16 25V30M2 16H7M25 16H30" stroke="#00f5d4" strokeWidth="2" strokeLinecap="round" />
+            </g>
+        </svg>
+    );
+}
+
+/** medkit / MEDKIT — pixel repair cross, emerald/mint */
+function MedkitIcon({ size = 24, className, style }: IconProps) {
+    const id = 'mk' + React.useId().replace(/:/g, '');
+    return (
+        <svg width={size} height={size} viewBox="0 0 32 32" fill="none" className={className} style={style}>
+            <defs>
+                <linearGradient id={`${id}g`} x1="4" y1="6" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+                    <stop stopColor="#00ff88" />
+                    <stop offset="1" stopColor="#00f5d4" />
+                </linearGradient>
+                <filter id={`${id}gl`}><feGaussianBlur stdDeviation="1" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+            </defs>
+            <g filter={`url(#${id}gl)`}>
+                <rect x="4" y="8" width="24" height="19" rx="2" fill="#00ff88" fillOpacity="0.16" stroke={`url(#${id}g)`} strokeWidth="2" />
+                <path d="M11 8V5H21V8" stroke="#00f5d4" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M16 12V23M10.5 17.5H21.5" stroke="#00ff88" strokeWidth="3.2" strokeLinecap="square" />
+            </g>
+        </svg>
+    );
+}
+
+/** time_freeze / CLOCK_HALT — cryo stasis hourglass, frost cyan */
+function TimeFreeze({ size = 24, className, style }: IconProps) {
+    const id = 'tf' + React.useId().replace(/:/g, '');
+    return (
+        <svg width={size} height={size} viewBox="0 0 32 32" fill="none" className={className} style={style}>
+            <defs>
+                <linearGradient id={`${id}g`} x1="6" y1="4" x2="26" y2="28" gradientUnits="userSpaceOnUse">
+                    <stop stopColor="#e0f2fe" />
+                    <stop offset="0.5" stopColor="#38bdf8" />
+                    <stop offset="1" stopColor="#00f5d4" />
+                </linearGradient>
+                <filter id={`${id}gl`}><feGaussianBlur stdDeviation="1.2" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+            </defs>
+            <g filter={`url(#${id}gl)`}>
+                {/* Hourglass frame */}
+                <line x1="8" y1="4" x2="24" y2="4" stroke="#e0f2fe" strokeWidth="2.2" strokeLinecap="round" />
+                <line x1="8" y1="28" x2="24" y2="28" stroke="#00f5d4" strokeWidth="2.2" strokeLinecap="round" />
+                <path d="M10 4V9L16 16L22 9V4" fill="#38bdf8" fillOpacity="0.2" stroke={`url(#${id}g)`} strokeWidth="1.8" strokeLinejoin="round" />
+                <path d="M10 28V23L16 16L22 23V28" fill="#00f5d4" fillOpacity="0.2" stroke={`url(#${id}g)`} strokeWidth="1.8" strokeLinejoin="round" />
+                {/* Frost crystal ticks */}
+                <line x1="4" y1="16" x2="8" y2="16" stroke="#38bdf8" strokeWidth="1.5" strokeLinecap="round" />
+                <line x1="24" y1="16" x2="28" y2="16" stroke="#38bdf8" strokeWidth="1.5" strokeLinecap="round" />
+                <circle cx="16" cy="16" r="1.8" fill="#e0f2fe" />
+            </g>
+        </svg>
+    );
+}
+
+
 // ─── ICON MAP ────────────────────────────────────────────────────
 
 const ICON_COMPONENTS: Record<string, React.FC<IconProps>> = {
@@ -575,11 +703,16 @@ const ICON_COMPONENTS: Record<string, React.FC<IconProps>> = {
     radius_rejection: RadiusRejection,
     heuristic_logic: HeuristicLogic,
     bitwise_burst: BitwiseBurst,
+    arc_coil: ArcCoil,
+    nova_missiles: NovaMissiles,
     // Powerup icons
     overclock: Overclock,
     privilege_esc: PrivilegeEsc,
     data_siphon: DataSiphon,
     rng_exploit: RngExploit,
+    emp_nuke: EmpNuke,
+    medkit: MedkitIcon,
+    time_freeze: TimeFreeze,
     // Stat icons
     timer: TimerIcon,
     skull: SkullIcon,
@@ -617,10 +750,15 @@ export {
     RadiusRejection,
     HeuristicLogic,
     BitwiseBurst,
+    ArcCoil,
+    NovaMissiles,
     Overclock,
     PrivilegeEsc,
     DataSiphon,
     RngExploit,
+    EmpNuke,
+    MedkitIcon,
+    TimeFreeze,
     TimerIcon,
     SkullIcon,
     FireIcon,

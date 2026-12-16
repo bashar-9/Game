@@ -22,35 +22,34 @@ export const POWERUP_DURATIONS = {
     double_stats: 900, // 15 seconds
     invulnerability: 900, // 15 seconds
     magnet: 900, // 15 seconds
+    time_freeze: 480, // 8 seconds
+    emp_nuke: 0, // Instant effect
+    medkit: 0, // Instant effect
     drop_rate: 0 // No duration - passive upgrade
 };
 
 export const BASE_POWERUP_DURATIONS = { ...POWERUP_DURATIONS };
 
+export const UPGRADEABLE_POWERUP_KEYS = [
+    'double_stats',
+    'invulnerability',
+    'magnet',
+    'time_freeze',
+    'drop_rate'
+] as const;
+
 export const MAX_POWERUP_LEVEL = 10;
-export const KILLS_PER_POINT = 125;
+export const KILLS_PER_POINT = 25;
 export const POWERUP_DURATION_PER_LEVEL = 180; // +3 seconds per level
 
-// Upgrade costs (scaled for 125 kills = 1 point)
-export const POWERUP_UPGRADE_COSTS = [
-    0,     // Level 1 (starting level, free)
-    100,   // Level 1->2 (12,500 kills)
-    250,   // Level 2->3
-    500,   // Level 3->4
-    1000,  // Level 4->5
-    2500,  // Level 5->6
-    5000,  // Level 6->7
-    10000, // Level 7->8
-    25000, // Level 8->9
-    50000, // Level 9->10
-    75000  // Level 10 is max
-];
+// Upgrade costs (scaled for 25 kills = 1 point)
+export const POWERUP_UPGRADE_COSTS = [0, 10, 25, 50, 100, 180, 300, 480, 720, 1050, 1500];
 
 export const POWERUP_INFO = {
     double_stats: {
         id: 'double_stats',
         name: 'OVERCLOCK',
-        description: '3x Damage & Speed',
+        description: '2.5x DMG / 2x Fire Rate / +30% Speed',
         color: '#ff9500',
         icon: 'overclock',
         emoji: 'overclock'
@@ -58,7 +57,7 @@ export const POWERUP_INFO = {
     invulnerability: {
         id: 'invulnerability',
         name: 'PRIVILEGE_ESC',
-        description: 'Damage Immune',
+        description: 'Shield + Bullet Reflect',
         color: '#ffb703',
         icon: 'privilege_esc',
         emoji: 'privilege_esc'
@@ -66,15 +65,39 @@ export const POWERUP_INFO = {
     magnet: {
         id: 'magnet',
         name: 'DATA_SIPHON',
-        description: 'Max Pickup Range',
+        description: 'Global XP Vacuum',
         color: '#00f5d4',
         icon: 'data_siphon',
         emoji: 'data_siphon'
     },
+    time_freeze: {
+        id: 'time_freeze',
+        name: 'CLOCK_HALT',
+        description: '80% Enemy Cryo Slow',
+        color: '#38bdf8',
+        icon: 'time_freeze',
+        emoji: 'time_freeze'
+    },
+    emp_nuke: {
+        id: 'emp_nuke',
+        name: 'SYSTEM_PURGE',
+        description: 'Map EMP Shockwave',
+        color: '#00f5d4',
+        icon: 'emp_nuke',
+        emoji: 'emp_nuke'
+    },
+    medkit: {
+        id: 'medkit',
+        name: 'PATCH_HEAL',
+        description: '+35% HP Repair',
+        color: '#70e000',
+        icon: 'medkit',
+        emoji: 'medkit'
+    },
     drop_rate: {
         id: 'drop_rate',
         name: 'RNG_EXPLOIT',
-        description: '+10% Drop Rate / Lvl',
+        description: '+15% Drop Rate / Lvl',
         color: '#70e000',
         icon: 'rng_exploit',
         emoji: 'rng_exploit'
@@ -84,7 +107,7 @@ export const POWERUP_INFO = {
 export const DIFFICULTY_SETTINGS = {
     easy: { hpMult: 0.9, dmgMult: 0.85, spawnMult: 0.9, speedMult: 0.92, xpMult: 1.15, playerHpBonus: 50 },
     medium: { hpMult: 1.4, dmgMult: 1.3, spawnMult: 1.25, speedMult: 1.0, xpMult: 1.0, playerHpBonus: 0 },
-    hard: { hpMult: 2.2, dmgMult: 1.9, spawnMult: 1.7, speedMult: 1.1, xpMult: 1.0, playerHpBonus: 0 }
+    hard: { hpMult: 2.5, dmgMult: 1.9, spawnMult: 1.7, speedMult: 1.16, xpMult: 1.0, playerHpBonus: 0 }
 } as const;
 
 export const BASE_STATS = {
@@ -167,8 +190,8 @@ export const BASE_STATS = {
         boss: {
             radius: 42,
             radiusMobile: 34,
-            speedBase: 1.35,
-            hpBase: 1600,
+            speedBase: 1.5,
+            hpBase: 2600,
             xpValue: 200,
             damageBase: 32,
             mass: 18.0

@@ -1,4 +1,4 @@
-import { Decoration, MapConfig, Wall } from '../../maps';
+import { Decoration, FloorZone, MapConfig, Wall } from '../../maps';
 import { SPRITE_PATHS, SpriteKey } from '../../sprites/manifest';
 import { spriteManager } from '../AssetCache';
 
@@ -120,7 +120,7 @@ export class MapChunkCache {
         if (!cctx) return;
 
         const { ox, oy, w, h } = entry;
-        const { theme, decorations, walls } = this.map;
+        const { theme, decorations, walls, floorZones } = this.map;
 
         cctx.imageSmoothingEnabled = false;
         cctx.clearRect(0, 0, w, h);
@@ -170,6 +170,23 @@ export class MapChunkCache {
         }
         for (let gy = 0; gy < h; gy += TILE_SIZE) {
             cctx.fillRect(0, gy, w, 1);
+        }
+
+        // 2.5. Multi-zone 8-bit floor zones (rendered before decorations & walls)
+        if (floorZones && floorZones.length > 0) {
+            for (let i = 0; i < floorZones.length; i++) {
+                const zone = floorZones[i];
+                if (
+                    zone.x + zone.w < ox ||
+                    zone.x > ox + w ||
+                    zone.y + zone.h < oy ||
+                    zone.y > oy + h
+                ) {
+                    continue;
+                }
+                this.drawFloorZone(cctx, zone, ox, oy, w, h);
+            }
+            cctx.globalAlpha = 1.0;
         }
 
         // 3. Static floor decorations
@@ -296,7 +313,359 @@ export class MapChunkCache {
             cctx.fillRect(lx + wall.w - 2, ly, 2, wall.h);
         }
 
+        // 6. Reinforced Outer Perimeter Bulkhead Wall
+        this.drawPerimeterBulkhead(cctx, ox, oy, w, h, fallbackWallKey);
+
         entry.version = spriteVersion;
+    }
+
+    private drawFloorZone(
+        cctx: CanvasRenderingContext2D,
+        zone: FloorZone,
+        ox: number,
+        oy: number,
+        chunkW: number,
+        chunkH: number
+    ): void {
+        const x0 = Math.max(zone.x, ox);
+        const y0 = Math.max(zone.y, oy);
+        const x1 = Math.min(zone.x + zone.w, ox + chunkW);
+        const y1 = Math.min(zone.y + zone.h, oy + chunkH);
+        if (x1 <= x0 || y1 <= y0) return;
+
+        const lx = x0 - ox;
+        const ly = y0 - oy;
+        const lw = x1 - x0;
+        const lh = y1 - y0;
+        const accent = zone.accentColor || this.map.theme.accentColor || '#00f5d4';
+
+        // Base zone tint
+        cctx.globalAlpha = 1.0;
+        cctx.fillStyle = zone.color;
+        cctx.fillRect(lx, ly, lw, lh);
+
+        switch (zone.kind) {
+            case 'deck': {
+                cctx.fillStyle = 'rgba(15, 23, 42, 0.34)';
+                cctx.fillRect(lx, ly, lw, lh);
+
+                // Crisp pixel border bevel on actual zone edges
+                cctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+                if (y0 === zone.y) cctx.fillRect(lx, ly, lw, 2);
+                if (x0 === zone.x) cctx.fillRect(lx, ly, 2, lh);
+
+                cctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+                if (y1 === zone.y + zone.h) cctx.fillRect(lx, ly + lh - 2, lw, 2);
+                if (x1 === zone.x + zone.w) cctx.fillRect(lx + lw - 2, ly, 2, lh);
+
+                cctx.globalAlpha = 0.45;
+                cctx.fillStyle = accent;
+                if (y0 === zone.y) cctx.fillRect(lx, ly + 2, lw, 1);
+                if (y1 === zone.y + zone.h) cctx.fillRect(lx, ly + lh - 3, lw, 1);
+                if (x0 === zone.x) cctx.fillRect(lx + 2, ly, 1, lh);
+                if (x1 === zone.x + zone.w) cctx.fillRect(lx + lw - 3, ly, 1, lh);
+
+                // Corner rivets
+                cctx.globalAlpha = 0.7;
+                cctx.fillStyle = accent;
+                const corners: [number, number][] = [
+                    [zone.x + 8, zone.y + 8],
+                    [zone.x + zone.w - 12, zone.y + 8],
+                    [zone.x + 8, zone.y + zone.h - 12],
+                    [zone.x + zone.w - 12, zone.y + zone.h - 12],
+                ];
+                for (let c = 0; c < corners.length; c++) {
+                    const rx = corners[c][0];
+                    const ry = corners[c][1];
+                    if (rx + 4 >= ox && rx < ox + chunkW && ry + 4 >= oy && ry < oy + chunkH) {
+                        cctx.fillRect(rx - ox, ry - oy, 4, 4);
+                    }
+                }
+                break;
+            }
+            case 'grate': {
+                cctx.fillStyle = 'rgba(5, 7, 14, 0.34)';
+                cctx.fillRect(lx, ly, lw, lh);
+
+                // Crisp 4px pixel slat bars (world-aligned every 12px)
+                const startGy = Math.ceil(y0 / 12) * 12;
+                cctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+                for (let gy = startGy; gy + 4 <= y1; gy += 12) {
+                    cctx.fillRect(lx, gy - oy, lw, 4);
+                }
+                cctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+                for (let gy = startGy; gy + 5 <= y1; gy += 12) {
+                    cctx.fillRect(lx, gy - oy + 4, lw, 1);
+                }
+
+                cctx.globalAlpha = 0.4;
+                cctx.fillStyle = accent;
+                if (y0 === zone.y) cctx.fillRect(lx, ly, lw, 2);
+                if (y1 === zone.y + zone.h) cctx.fillRect(lx, ly + lh - 2, lw, 2);
+                if (x0 === zone.x) cctx.fillRect(lx, ly, 2, lh);
+                if (x1 === zone.x + zone.w) cctx.fillRect(lx + lw - 2, ly, 2, lh);
+                break;
+            }
+            case 'lane': {
+                const isHorizontal = zone.w >= zone.h;
+                cctx.globalAlpha = 0.42;
+                cctx.fillStyle = accent;
+
+                if (isHorizontal) {
+                    const topStripe = zone.y + 4;
+                    const botStripe = zone.y + zone.h - 8;
+                    if (topStripe + 4 > y0 && topStripe < y1) {
+                        cctx.fillRect(lx, topStripe - oy, lw, 4);
+                    }
+                    if (botStripe + 4 > y0 && botStripe < y1) {
+                        cctx.fillRect(lx, botStripe - oy, lw, 4);
+                    }
+
+                    const midY = Math.round(zone.y + zone.h * 0.5) - 2;
+                    if (midY + 4 > y0 && midY < y1) {
+                        cctx.globalAlpha = 0.35;
+                        const startDx = Math.floor(x0 / 32) * 32;
+                        for (let dx = startDx; dx < x1; dx += 32) {
+                            const seg0 = Math.max(x0, dx);
+                            const seg1 = Math.min(x1, dx + 16);
+                            if (seg1 > seg0) {
+                                cctx.fillRect(seg0 - ox, midY - oy, seg1 - seg0, 4);
+                            }
+                        }
+                    }
+                } else {
+                    const leftStripe = zone.x + 4;
+                    const rightStripe = zone.x + zone.w - 8;
+                    if (leftStripe + 4 > x0 && leftStripe < x1) {
+                        cctx.fillRect(leftStripe - ox, ly, 4, lh);
+                    }
+                    if (rightStripe + 4 > x0 && rightStripe < x1) {
+                        cctx.fillRect(rightStripe - ox, ly, 4, lh);
+                    }
+
+                    const midX = Math.round(zone.x + zone.w * 0.5) - 2;
+                    if (midX + 4 > x0 && midX < x1) {
+                        cctx.globalAlpha = 0.35;
+                        const startDy = Math.floor(y0 / 32) * 32;
+                        for (let dy = startDy; dy < y1; dy += 32) {
+                            const seg0 = Math.max(y0, dy);
+                            const seg1 = Math.min(y1, dy + 16);
+                            if (seg1 > seg0) {
+                                cctx.fillRect(midX - ox, seg0 - oy, 4, seg1 - seg0);
+                            }
+                        }
+                    }
+                }
+                break;
+            }
+            case 'pit': {
+                // Sunken dark molten/volcanic magma trench base
+                cctx.fillStyle = 'rgba(12, 3, 6, 0.78)';
+                cctx.fillRect(lx, ly, lw, lh);
+
+                // Inner cliff bevel rim (dark 6px outer + 2px ember inner)
+                cctx.fillStyle = '#05070e';
+                if (y0 === zone.y) cctx.fillRect(lx, ly, lw, Math.min(6, lh));
+                if (y1 === zone.y + zone.h) cctx.fillRect(lx, ly + lh - Math.min(6, lh), lw, Math.min(6, lh));
+                if (x0 === zone.x) cctx.fillRect(lx, ly, Math.min(6, lw), lh);
+                if (x1 === zone.x + zone.w) cctx.fillRect(lx + lw - Math.min(6, lw), ly, Math.min(6, lw), lh);
+
+                cctx.globalAlpha = 0.65;
+                cctx.fillStyle = accent;
+                if (y0 === zone.y) cctx.fillRect(lx, ly + 6, lw, 2);
+                if (y1 === zone.y + zone.h) cctx.fillRect(lx, ly + lh - 8, lw, 2);
+                if (x0 === zone.x) cctx.fillRect(lx + 6, ly, 2, lh);
+                if (x1 === zone.x + zone.w) cctx.fillRect(lx + lw - 8, ly, 2, lh);
+                break;
+            }
+            case 'sanctum': {
+                cctx.fillStyle = 'rgba(14, 18, 30, 0.42)';
+                cctx.fillRect(lx, ly, lw, lh);
+
+                // Outer trim
+                cctx.globalAlpha = 0.55;
+                cctx.fillStyle = accent;
+                if (y0 === zone.y) cctx.fillRect(lx, ly, lw, 2);
+                if (y1 === zone.y + zone.h) cctx.fillRect(lx, ly + lh - 2, lw, 2);
+                if (x0 === zone.x) cctx.fillRect(lx, ly, 2, lh);
+                if (x1 === zone.x + zone.w) cctx.fillRect(lx + lw - 2, ly, 2, lh);
+
+                // Inner double trim inset 8px
+                cctx.globalAlpha = 0.32;
+                const ix0 = Math.max(zone.x + 8, ox);
+                const iy0 = Math.max(zone.y + 8, oy);
+                const ix1 = Math.min(zone.x + zone.w - 8, ox + chunkW);
+                const iy1 = Math.min(zone.y + zone.h - 8, oy + chunkH);
+                if (ix1 > ix0 && iy1 > iy0) {
+                    if (iy0 === zone.y + 8) cctx.fillRect(ix0 - ox, iy0 - oy, ix1 - ix0, 2);
+                    if (iy1 === zone.y + zone.h - 8) cctx.fillRect(ix0 - ox, iy1 - oy - 2, ix1 - ix0, 2);
+                    if (ix0 === zone.x + 8) cctx.fillRect(ix0 - ox, iy0 - oy, 2, iy1 - iy0);
+                    if (ix1 === zone.x + zone.w - 8) cctx.fillRect(ix1 - ox - 2, iy0 - oy, 2, iy1 - iy0);
+                }
+                break;
+            }
+            case 'bridge': {
+                // Reinforced steel causeway deck spanning over magma pits
+                cctx.fillStyle = 'rgba(30, 41, 59, 0.85)';
+                cctx.fillRect(lx, ly, lw, lh);
+
+                const isHorizontal = zone.w >= zone.h;
+                cctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
+                if (isHorizontal) {
+                    const startRib = Math.ceil(x0 / 32) * 32;
+                    for (let rx = startRib; rx < x1; rx += 32) {
+                        cctx.fillRect(rx - ox, ly, 3, lh);
+                    }
+                    // Top & bottom hazard guard-rail curbs
+                    const curbSize = 6;
+                    const startBlk = Math.floor(x0 / 16) * 16;
+                    for (let bx = startBlk; bx < x1; bx += 16) {
+                        const seg0 = Math.max(x0, bx);
+                        const seg1 = Math.min(x1, bx + 16);
+                        if (seg1 <= seg0) continue;
+                        const isAmber = (Math.floor(bx / 16) & 1) === 0;
+                        cctx.fillStyle = isAmber ? '#ffb703' : '#05070e';
+                        if (y0 === zone.y) cctx.fillRect(seg0 - ox, ly, seg1 - seg0, curbSize);
+                        if (y1 === zone.y + zone.h) cctx.fillRect(seg0 - ox, ly + lh - curbSize, seg1 - seg0, curbSize);
+                    }
+                } else {
+                    const startRib = Math.ceil(y0 / 32) * 32;
+                    for (let ry = startRib; ry < y1; ry += 32) {
+                        cctx.fillRect(lx, ry - oy, lw, 3);
+                    }
+                    const curbSize = 6;
+                    const startBlk = Math.floor(y0 / 16) * 16;
+                    for (let by = startBlk; by < y1; by += 16) {
+                        const seg0 = Math.max(y0, by);
+                        const seg1 = Math.min(y1, by + 16);
+                        if (seg1 <= seg0) continue;
+                        const isAmber = (Math.floor(by / 16) & 1) === 0;
+                        cctx.fillStyle = isAmber ? '#ffb703' : '#05070e';
+                        if (x0 === zone.x) cctx.fillRect(lx, seg0 - oy, curbSize, seg1 - seg0);
+                        if (x1 === zone.x + zone.w) cctx.fillRect(lx + lw - curbSize, seg0 - oy, curbSize, seg1 - seg0);
+                    }
+                }
+                break;
+            }
+        }
+
+        // Crisp low-opacity 8-bit floor stencil label
+        if (zone.label) {
+            const labelX = zone.x + 14;
+            const labelY = zone.y + 18;
+            if (
+                labelX + 240 >= ox &&
+                labelX - 16 <= ox + chunkW &&
+                labelY + 16 >= oy &&
+                labelY - 16 <= oy + chunkH
+            ) {
+                cctx.globalAlpha = 0.26;
+                cctx.font = 'bold 12px monospace';
+                cctx.textAlign = 'left';
+                cctx.textBaseline = 'top';
+                cctx.fillStyle = '#05070e';
+                cctx.fillText(zone.label, labelX - ox + 1, labelY - oy + 1);
+                cctx.fillStyle = accent;
+                cctx.fillText(zone.label, labelX - ox, labelY - oy);
+            }
+        }
+
+        cctx.globalAlpha = 1.0;
+    }
+
+    private drawPerimeterBulkhead(
+        cctx: CanvasRenderingContext2D,
+        ox: number,
+        oy: number,
+        chunkW: number,
+        chunkH: number,
+        fallbackWallKey: SpriteKey
+    ): void {
+        const p = this.map.perimeterThickness || 32;
+        const mapW = this.map.width;
+        const mapH = this.map.height;
+        if (p <= 0 || mapW <= 0 || mapH <= 0) return;
+
+        const wallSprite = spriteManager.get(fallbackWallKey);
+        const accent = this.map.theme.accentColor || this.map.theme.wallBorderColor || '#ffb703';
+
+        const strips: [number, number, number, number][] = [
+            [0, 0, mapW, p],
+            [0, mapH - p, mapW, p],
+            [0, p, p, mapH - p * 2],
+            [mapW - p, p, p, mapH - p * 2],
+        ];
+
+        for (let s = 0; s < strips.length; s++) {
+            const sx = strips[s][0];
+            const sy = strips[s][1];
+            const sw = strips[s][2];
+            const sh = strips[s][3];
+            if (sw <= 0 || sh <= 0) continue;
+
+            const x0 = Math.max(sx, ox);
+            const y0 = Math.max(sy, oy);
+            const x1 = Math.min(sx + sw, ox + chunkW);
+            const y1 = Math.min(sy + sh, oy + chunkH);
+            if (x1 <= x0 || y1 <= y0) continue;
+
+            const tileStartX = Math.floor(x0 / TILE_SIZE) * TILE_SIZE;
+            const tileStartY = Math.floor(y0 / TILE_SIZE) * TILE_SIZE;
+
+            for (let ty = tileStartY; ty < y1; ty += TILE_SIZE) {
+                const srcY = Math.max(0, y0 - ty);
+                const maxH = Math.min(TILE_SIZE, y1 - ty) - srcY;
+                if (maxH <= 0) continue;
+                for (let tx = tileStartX; tx < x1; tx += TILE_SIZE) {
+                    const srcX = Math.max(0, x0 - tx);
+                    const maxW = Math.min(TILE_SIZE, x1 - tx) - srcX;
+                    if (maxW <= 0) continue;
+                    cctx.drawImage(
+                        wallSprite,
+                        srcX,
+                        srcY,
+                        Math.min(maxW, wallSprite.width - srcX),
+                        Math.min(maxH, wallSprite.height - srcY),
+                        tx + srcX - ox,
+                        ty + srcY - oy,
+                        maxW,
+                        maxH
+                    );
+                }
+            }
+
+            // Diagonal pixel hazard caution stripes along perimeter bulkhead
+            const stripeStartX = Math.floor(x0 / 16) * 16;
+            const stripeStartY = Math.floor(y0 / 16) * 16;
+            cctx.globalAlpha = 0.42;
+            for (let py = stripeStartY; py < y1; py += 4) {
+                for (let px = stripeStartX; px < x1; px += 4) {
+                    if (((px + py) & 16) === 0) {
+                        const dx = Math.max(x0, px);
+                        const dy = Math.max(y0, py);
+                        const dw = Math.min(x1, px + 4) - dx;
+                        const dh = Math.min(y1, py + 4) - dy;
+                        if (dw > 0 && dh > 0) {
+                            cctx.fillStyle = '#ffb703';
+                            cctx.fillRect(dx - ox, dy - oy, dw, dh);
+                        }
+                    }
+                }
+            }
+            cctx.globalAlpha = 1.0;
+
+            // Crisp 2px inner bulkhead rim
+            cctx.fillStyle = accent;
+            if (s === 0 && y1 === p) {
+                cctx.fillRect(x0 - ox, p - 2 - oy, x1 - x0, 2);
+            } else if (s === 1 && y0 === mapH - p) {
+                cctx.fillRect(x0 - ox, mapH - p - oy, x1 - x0, 2);
+            } else if (s === 2 && x1 === p) {
+                cctx.fillRect(p - 2 - ox, y0 - oy, 2, y1 - y0);
+            } else if (s === 3 && x0 === mapW - p) {
+                cctx.fillRect(mapW - p - ox, y0 - oy, 2, y1 - y0);
+            }
+        }
     }
 
     private drawDecoration(

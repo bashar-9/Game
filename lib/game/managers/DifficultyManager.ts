@@ -176,10 +176,10 @@ export class DifficultyManager {
         this.currentWave = wave;
         this.currentWaveName = def.name;
 
-        while (this.nextEliteTime <= startTimeSec) {
+        while (this.nextEliteTime < startTimeSec) {
             this.nextEliteTime += 90;
         }
-        while (this.nextBossTime <= startTimeSec) {
+        while (this.nextBossTime < startTimeSec) {
             this.nextBossTime = this.nextBossTime === 300 ? 480 : this.nextBossTime + 180;
         }
     }

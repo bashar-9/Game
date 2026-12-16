@@ -46,6 +46,7 @@ export class Enemy implements IEnemy {
     mass!: number;
     color!: string;
     killedByShield!: boolean;
+    hazardSlowMult: number = 1.0;
 
     // AI internal state
     private aiTimer: number = 0;
@@ -193,7 +194,8 @@ export class Enemy implements IEnemy {
         walls: Wall[] = [],
         worldWidth: number = 4000,
         worldHeight: number = 4000,
-        spawnEnemyBullet?: EnemyBulletSpawner
+        spawnEnemyBullet?: EnemyBulletSpawner,
+        perimeterThickness: number = 32
     ): void {
         const dtSec = delta / 60;
         if (this.hitFlashTimer > 0) {
@@ -421,13 +423,17 @@ export class Enemy implements IEnemy {
         // Apply movement + knockback
         const beforeX = this.x;
         const beforeY = this.y;
-        this.x += (moveVx + this.pushX) * delta;
-        this.y += (moveVy + this.pushY) * delta;
+        const slowScale = this.hazardSlowMult;
+        this.x += (moveVx * slowScale + this.pushX) * delta;
+        this.y += (moveVy * slowScale + this.pushY) * delta;
 
-        if (this.x < this.radius) this.x = this.radius;
-        else if (this.x > worldWidth - this.radius) this.x = worldWidth - this.radius;
-        if (this.y < this.radius) this.y = this.radius;
-        else if (this.y > worldHeight - this.radius) this.y = worldHeight - this.radius;
+        const minBound = perimeterThickness + this.radius;
+        const maxBoundX = Math.max(minBound, worldWidth - perimeterThickness - this.radius);
+        const maxBoundY = Math.max(minBound, worldHeight - perimeterThickness - this.radius);
+        if (this.x < minBound) this.x = minBound;
+        else if (this.x > maxBoundX) this.x = maxBoundX;
+        if (this.y < minBound) this.y = minBound;
+        else if (this.y > maxBoundY) this.y = maxBoundY;
 
         // Wall collision + perpendicular wall-sliding steering
         if (walls.length > 0) {

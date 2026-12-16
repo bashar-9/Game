@@ -121,18 +121,18 @@ export default function UpgradeMenu({ onSelect, player }: UpgradeMenuProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0b0e14]/92 p-3 sm:p-6 overflow-y-auto custom-scrollbar">
-      <div className="w-full max-w-5xl flex flex-col max-h-full">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-[#0b0e14]/92 px-3 py-4 sm:p-6 safe-pt safe-pb safe-px overflow-y-auto custom-scrollbar">
+      <div className="w-full max-w-5xl flex flex-col my-auto">
         {/* Header */}
-        <div className="shrink-0 mb-4 sm:mb-6 text-center">
-          <h2 className="font-pixel text-xl sm:text-3xl md:text-4xl text-[#00f5d4] pixel-title-shadow tracking-wide">
+        <div className="shrink-0 mb-3 sm:mb-5 text-center">
+          <h2 className="font-pixel text-lg sm:text-3xl md:text-4xl text-[#00f5d4] pixel-title-shadow tracking-wide">
             PATCH DETECTED
           </h2>
-          <p className="text-slate-400 text-[11px] sm:text-xs mt-2 tracking-[0.2em] uppercase font-bold">
+          <p className="text-slate-400 text-[10px] sm:text-xs mt-1.5 sm:mt-2 tracking-[0.2em] uppercase font-bold">
             INJECT CODE MODULE // KEYS [1] [2] [3]
           </p>
-          <div className="flex justify-center items-center gap-3 mt-3">
-            <div className="pixel-panel-sm px-3 py-1.5 bg-[#0f141e] border-[#ffb703] text-xs font-mono">
+          <div className="flex justify-center items-center gap-3 mt-2 sm:mt-3">
+            <div className="pixel-panel-sm px-3 py-1 bg-[#0f141e] border-[#ffb703] text-xs font-mono">
               <span className="text-slate-400">REROLL PTS: </span>
               <span className="text-[#ffb703] font-bold">{rerollPoints}</span>
             </div>
@@ -141,7 +141,7 @@ export default function UpgradeMenu({ onSelect, player }: UpgradeMenuProps) {
 
         {/* Cards */}
         {options.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-4 items-stretch">
             {options.map((u, index) => {
               const evo = isEvoReady(u);
               const evoProgress = getEvoProgress(u);
@@ -181,7 +181,7 @@ export default function UpgradeMenu({ onSelect, player }: UpgradeMenuProps) {
                   onClick={() => onSelect(u.id)}
                   style={{ animationDelay: `${index * 45}ms` }}
                   className={cn(
-                    'pixel-panel animate-pixel-in relative p-4 sm:p-5 flex flex-col items-center text-center gap-3 w-full cursor-pointer transition-transform duration-100 hover:-translate-y-1',
+                    'pixel-panel animate-pixel-in relative p-3 sm:p-4 h-full min-h-[44px] flex flex-col items-center justify-between text-center gap-2 sm:gap-2.5 w-full cursor-pointer transition-transform duration-100 hover:-translate-y-1',
                     evo
                       ? 'border-[#ffb703] bg-[#1a1508]'
                       : isWeapon

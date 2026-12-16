@@ -1,4 +1,5 @@
 import { JoystickState } from './types';
+import { CONFIG } from '../config';
 
 export interface InputState {
     moveX: number;
@@ -9,10 +10,12 @@ export interface InputState {
     dash: boolean;
 }
 
+const MOUSE_POINTER_ID = -999;
+
 export class InputManager {
     keys: Record<string, boolean> = {};
     joystick: JoystickState = {
-        active: false, originX: 0, originY: 0, dx: 0, dy: 0, id: null
+        active: false, originX: 0, originY: 0, dx: 0, dy: 0, id: null, maxRadius: 52
     };
 
     private dashQueued: boolean = false;
@@ -40,38 +43,60 @@ export class InputManager {
         this.joystick.dy = 0;
     };
 
+    private updateJoystickDrag(clientX: number, clientY: number): void {
+        const maxDist = this.joystick.maxRadius ?? 52;
+        const deadzone = 0.12;
+        const diffX = clientX - this.joystick.originX;
+        const diffY = clientY - this.joystick.originY;
+        const dist = Math.sqrt(diffX * diffX + diffY * diffY);
+
+        if (dist > maxDist) {
+            const ux = diffX / dist;
+            const uy = diffY / dist;
+            // Soft-tether: slide origin along drag vector so thumb stays at maxDist
+            this.joystick.originX = clientX - ux * maxDist;
+            this.joystick.originY = clientY - uy * maxDist;
+            this.joystick.dx = ux;
+            this.joystick.dy = uy;
+        } else {
+            const ratio = dist / maxDist;
+            if (ratio < deadzone || dist < 0.001) {
+                this.joystick.dx = 0;
+                this.joystick.dy = 0;
+            } else {
+                const norm = (ratio - deadzone) / (1 - deadzone);
+                this.joystick.dx = (diffX / dist) * norm;
+                this.joystick.dy = (diffY / dist) * norm;
+            }
+        }
+    }
+
     private readonly handleTouchStart = (e: TouchEvent): void => {
         e.preventDefault();
         for (let i = 0; i < e.changedTouches.length; i++) {
             const t = e.changedTouches[i];
-            if (!this.joystick.active && t.clientX < window.innerWidth * 0.75) {
+            if (!this.joystick.active) {
                 this.joystick.active = true;
                 this.joystick.id = t.identifier;
                 this.joystick.originX = t.clientX;
                 this.joystick.originY = t.clientY;
                 this.joystick.dx = 0;
                 this.joystick.dy = 0;
+                this.joystick.maxRadius = 52;
+                break;
             }
         }
     };
 
     private readonly handleTouchMove = (e: TouchEvent): void => {
         e.preventDefault();
+        if (!this.joystick.active) return;
+
         for (let i = 0; i < e.changedTouches.length; i++) {
             const t = e.changedTouches[i];
-            if (this.joystick.active && t.identifier === this.joystick.id) {
-                const maxDist = 50;
-                const diffX = t.clientX - this.joystick.originX;
-                const diffY = t.clientY - this.joystick.originY;
-                const dist = Math.sqrt(diffX * diffX + diffY * diffY);
-
-                if (dist > maxDist) {
-                    this.joystick.dx = diffX / dist;
-                    this.joystick.dy = diffY / dist;
-                } else {
-                    this.joystick.dx = diffX / maxDist;
-                    this.joystick.dy = diffY / maxDist;
-                }
+            if (t.identifier === this.joystick.id) {
+                this.updateJoystickDrag(t.clientX, t.clientY);
+                break;
             }
         }
     };
@@ -84,7 +109,38 @@ export class InputManager {
                 this.joystick.id = null;
                 this.joystick.dx = 0;
                 this.joystick.dy = 0;
+                break;
             }
+        }
+    };
+
+    private readonly handlePointerDown = (e: PointerEvent): void => {
+        if (e.pointerType !== 'mouse' || !CONFIG.IS_MOBILE) return;
+        if (!this.joystick.active && this.joystick.id === null) {
+            this.joystick.active = true;
+            this.joystick.id = MOUSE_POINTER_ID;
+            this.joystick.originX = e.clientX;
+            this.joystick.originY = e.clientY;
+            this.joystick.dx = 0;
+            this.joystick.dy = 0;
+            this.joystick.maxRadius = 52;
+        }
+    };
+
+    private readonly handlePointerMove = (e: PointerEvent): void => {
+        if (e.pointerType !== 'mouse' || !CONFIG.IS_MOBILE) return;
+        if (this.joystick.active && this.joystick.id === MOUSE_POINTER_ID) {
+            this.updateJoystickDrag(e.clientX, e.clientY);
+        }
+    };
+
+    private readonly handlePointerUp = (e: PointerEvent): void => {
+        if (e.pointerType !== 'mouse') return;
+        if (this.joystick.id === MOUSE_POINTER_ID) {
+            this.joystick.active = false;
+            this.joystick.id = null;
+            this.joystick.dx = 0;
+            this.joystick.dy = 0;
         }
     };
 
@@ -101,6 +157,11 @@ export class InputManager {
         this.canvas.addEventListener('touchmove', this.handleTouchMove, { passive: false });
         this.canvas.addEventListener('touchend', this.handleTouchEnd, { passive: false });
         this.canvas.addEventListener('touchcancel', this.handleTouchEnd, { passive: false });
+
+        this.canvas.addEventListener('pointerdown', this.handlePointerDown);
+        this.canvas.addEventListener('pointermove', this.handlePointerMove);
+        this.canvas.addEventListener('pointerup', this.handlePointerUp);
+        this.canvas.addEventListener('pointercancel', this.handlePointerUp);
     }
 
     getMoveVector(): { x: number; y: number } {
@@ -152,5 +213,10 @@ export class InputManager {
         this.canvas.removeEventListener('touchmove', this.handleTouchMove);
         this.canvas.removeEventListener('touchend', this.handleTouchEnd);
         this.canvas.removeEventListener('touchcancel', this.handleTouchEnd);
+
+        this.canvas.removeEventListener('pointerdown', this.handlePointerDown);
+        this.canvas.removeEventListener('pointermove', this.handlePointerMove);
+        this.canvas.removeEventListener('pointerup', this.handlePointerUp);
+        this.canvas.removeEventListener('pointercancel', this.handlePointerUp);
     }
 }

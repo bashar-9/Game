@@ -8,7 +8,9 @@ import {
     POWERUP_UPGRADE_COSTS
 } from '@/lib/config';
 
-export type PowerupType = 'double_stats' | 'invulnerability' | 'magnet' | 'drop_rate';
+import type { PowerupKind } from '@/lib/game/types';
+
+export type PowerupType = 'double_stats' | 'invulnerability' | 'magnet' | 'time_freeze' | 'drop_rate';
 
 interface PowerUpProgressionState {
     totalLifetimeKills: number;
@@ -20,7 +22,7 @@ interface PowerUpProgressionState {
     upgradePowerUp: (type: PowerupType) => boolean;
     getAvailablePoints: () => number;
     getPowerUpCost: (type: PowerupType) => number;
-    getPowerUpDuration: (type: PowerupType) => number;
+    getPowerUpDuration: (type: PowerupKind | 'drop_rate') => number;
     getDropRateMultiplier: () => number;
     resetProgress: () => void;
 }
@@ -34,6 +36,7 @@ export const usePowerUpProgressionStore = create<PowerUpProgressionState>()(
                 double_stats: 1,
                 invulnerability: 1,
                 magnet: 1,
+                time_freeze: 1,
                 drop_rate: 1
             },
 
@@ -49,7 +52,7 @@ export const usePowerUpProgressionStore = create<PowerUpProgressionState>()(
 
             getPowerUpCost: (type) => {
                 const state = get();
-                const currentLevel = state.powerUpLevels[type];
+                const currentLevel = state.powerUpLevels[type] ?? 1;
                 if (currentLevel >= MAX_POWERUP_LEVEL) return 999999;
                 return POWERUP_UPGRADE_COSTS[currentLevel] || 999999;
             },
@@ -58,13 +61,14 @@ export const usePowerUpProgressionStore = create<PowerUpProgressionState>()(
                 const state = get();
                 const cost = state.getPowerUpCost(type);
                 const available = state.getAvailablePoints();
+                const currentLevel = state.powerUpLevels[type] ?? 1;
 
-                if (available >= cost && state.powerUpLevels[type] < MAX_POWERUP_LEVEL) {
+                if (available >= cost && currentLevel < MAX_POWERUP_LEVEL) {
                     set((s) => ({
                         spentPoints: s.spentPoints + cost,
                         powerUpLevels: {
                             ...s.powerUpLevels,
-                            [type]: s.powerUpLevels[type] + 1
+                            [type]: currentLevel + 1
                         }
                     }));
                     return true;
@@ -73,8 +77,11 @@ export const usePowerUpProgressionStore = create<PowerUpProgressionState>()(
             },
 
             getPowerUpDuration: (type) => {
+                if (type === 'emp_nuke' || type === 'medkit' || type === 'drop_rate') {
+                    return 0;
+                }
                 const state = get();
-                const level = state.powerUpLevels[type];
+                const level = state.powerUpLevels[type] ?? 1;
                 const base = BASE_POWERUP_DURATIONS[type];
                 if (!base) return 0;
                 const bonus = (level - 1) * POWERUP_DURATION_PER_LEVEL;
@@ -83,8 +90,8 @@ export const usePowerUpProgressionStore = create<PowerUpProgressionState>()(
 
             getDropRateMultiplier: () => {
                 const state = get();
-                const level = state.powerUpLevels['drop_rate'];
-                return 1 + (level - 1) * 0.10;
+                const level = state.powerUpLevels['drop_rate'] ?? 1;
+                return 1 + (level - 1) * 0.15;
             },
 
             resetProgress: () => set({
@@ -94,6 +101,7 @@ export const usePowerUpProgressionStore = create<PowerUpProgressionState>()(
                     double_stats: 1,
                     invulnerability: 1,
                     magnet: 1,
+                    time_freeze: 1,
                     drop_rate: 1
                 }
             })
@@ -101,7 +109,7 @@ export const usePowerUpProgressionStore = create<PowerUpProgressionState>()(
         {
             name: 'void_swarm_progression',
             storage: createJSONStorage(() => localStorage),
-            version: 2,
+            version: 3,
             migrate: (persistedState: unknown, version: number) => {
                 const raw = (persistedState && typeof persistedState === 'object'
                     ? persistedState
@@ -111,6 +119,7 @@ export const usePowerUpProgressionStore = create<PowerUpProgressionState>()(
                     double_stats: raw.powerUpLevels?.double_stats ?? 1,
                     invulnerability: raw.powerUpLevels?.invulnerability ?? 1,
                     magnet: raw.powerUpLevels?.magnet ?? 1,
+                    time_freeze: version < 3 ? (raw.powerUpLevels?.time_freeze ?? 1) : (raw.powerUpLevels?.time_freeze ?? 1),
                     drop_rate: version < 2 ? (raw.powerUpLevels?.drop_rate ?? 1) : (raw.powerUpLevels?.drop_rate ?? 1)
                 };
 

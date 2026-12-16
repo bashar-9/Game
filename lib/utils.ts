@@ -12,19 +12,70 @@ export function formatTime(t: number): string {
     return `${m}:${s}`;
 }
 
-export function drawJoystick(ctx: CanvasRenderingContext2D, joystick: JoystickState) {
-    if (joystick.active) {
-        ctx.beginPath();
-        ctx.arc(joystick.originX, joystick.originY, 50, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
-        ctx.lineWidth = 4;
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.arc(joystick.originX + joystick.dx * 50, joystick.originY + joystick.dy * 50, 25, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(0, 245, 212, 0.45)';
-        ctx.fill();
+export function triggerHaptic(ms: number): void {
+    try {
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+            navigator.vibrate(ms);
+        }
+    } catch {
+        // Ignore on unsupported browsers
     }
+}
+
+export function drawJoystick(ctx: CanvasRenderingContext2D, joystick: JoystickState) {
+    if (!joystick.active) return;
+
+    const r = joystick.maxRadius ?? 52;
+    const ox = Math.round(joystick.originX);
+    const oy = Math.round(joystick.originY);
+    const kx = Math.round(ox + joystick.dx * r);
+    const ky = Math.round(oy + joystick.dy * r);
+
+    ctx.save();
+
+    // 8-bit octagonal outer pixel ring
+    const oct = r * 0.4142;
+    ctx.beginPath();
+    ctx.moveTo(ox - oct, oy - r);
+    ctx.lineTo(ox + oct, oy - r);
+    ctx.lineTo(ox + r, oy - oct);
+    ctx.lineTo(ox + r, oy + oct);
+    ctx.lineTo(ox + oct, oy + r);
+    ctx.lineTo(ox - oct, oy + r);
+    ctx.lineTo(ox - r, oy + oct);
+    ctx.lineTo(ox - r, oy - oct);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(5, 7, 14, 0.35)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0, 245, 212, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Deadzone center pip
+    ctx.fillStyle = 'rgba(255, 183, 3, 0.55)';
+    ctx.fillRect(ox - 2, oy - 2, 4, 4);
+
+    // Directional pixel tether line
+    ctx.beginPath();
+    ctx.moveTo(ox, oy);
+    ctx.lineTo(kx, ky);
+    ctx.strokeStyle = 'rgba(0, 245, 212, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Crisp 8-bit square/octagonal thumb pad
+    const thumbHalf = 18;
+    ctx.fillStyle = 'rgba(0, 245, 212, 0.42)';
+    ctx.fillRect(kx - thumbHalf, ky - thumbHalf, thumbHalf * 2, thumbHalf * 2);
+    ctx.strokeStyle = '#00f5d4';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(kx - thumbHalf, ky - thumbHalf, thumbHalf * 2, thumbHalf * 2);
+
+    // Inner bright core pip
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(kx - 3, ky - 3, 6, 6);
+
+    ctx.restore();
 }
 
 export function getDifficulty(t: number): number {

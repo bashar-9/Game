@@ -1,13 +1,15 @@
 import { BASE_STATS, CONFIG, POWERUP_DURATIONS } from '../../../config';
 import { SpriteKey } from '../../../sprites/manifest';
 import { spriteManager } from '../../AssetCache';
-import { Player, PowerupType } from '../../Player';
+import { Player } from '../../Player';
 
-const POWERUP_KEYS: readonly PowerupType[] = ['double_stats', 'invulnerability', 'magnet'];
-const POWERUP_COLORS: Record<PowerupType, string> = {
+type TimedPowerupKey = keyof Player['powerups'];
+const POWERUP_KEYS: readonly TimedPowerupKey[] = ['double_stats', 'invulnerability', 'magnet', 'time_freeze'];
+const POWERUP_COLORS: Record<string, string> = {
     double_stats: '#ff2a6d',
     invulnerability: '#ffb703',
     magnet: '#00f5d4',
+    time_freeze: '#00e5ff',
 };
 
 function lerpAngle(prev: number, curr: number, alpha: number): number {
@@ -237,7 +239,7 @@ export class PlayerRenderer {
         for (let i = 0; i < POWERUP_KEYS.length; i++) {
             const key = POWERUP_KEYS[i];
             const timeLeft = player.powerups[key];
-            if (timeLeft <= 0) continue;
+            if (!timeLeft || timeLeft <= 0) continue;
 
             const maxTime = player.activeMaxDurations[key] || POWERUP_DURATIONS[key] || 1;
             const pct = Math.max(0, Math.min(1, timeLeft / maxTime));

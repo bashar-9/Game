@@ -10,11 +10,13 @@ import {
 import { InputState } from './InputManager';
 import { soundManager } from './SoundManager';
 import { WeaponManager } from './weapons/WeaponManager';
-import { BulletSpawner } from './weapons/Weapon';
+import { BulletSpawner, LightningArcSpawner, SeekerMissileSpawner } from './weapons/Weapon';
 import { SpatialHash } from './SpatialHash';
 import { Wall, resolveWallCollisionsInPlace } from '../maps';
+import { triggerHaptic } from '../utils';
 
 export type PowerupType = PowerupKind;
+type TimedPowerupKey = 'double_stats' | 'invulnerability' | 'magnet' | 'time_freeze';
 
 export class Player implements IPlayer {
     x: number;
@@ -41,6 +43,12 @@ export class Player implements IPlayer {
     regen: number;
     repulsionLevel: number;
     ionOrbsLevel: number = 0;
+    arcCoilLevel: number = 0;
+    novaMissilesLevel: number = 0;
+    hasLockedTarget: boolean = false;
+    lockedTargetX: number = 0;
+    lockedTargetY: number = 0;
+    comboCritBonus: number = 0;
     critChance: number;
     critMultiplier: number;
 
@@ -48,15 +56,17 @@ export class Player implements IPlayer {
     invincibilityTimer: number;
     callbacks: PlayerCallbacks;
 
-    powerups: Record<PowerupType, number> = {
+    powerups: Record<TimedPowerupKey, number> = {
         double_stats: 0,
         invulnerability: 0,
-        magnet: 0
+        magnet: 0,
+        time_freeze: 0
     };
-    activeMaxDurations: Record<PowerupType, number> = {
+    activeMaxDurations: Record<TimedPowerupKey, number> = {
         double_stats: 900,
         invulnerability: 900,
-        magnet: 900
+        magnet: 900,
+        time_freeze: 480
     };
 
     rotation: number;
@@ -141,13 +151,14 @@ export class Player implements IPlayer {
     }
 
     recalculateStats(): void {
-        const powerupMult = this.powerups.double_stats > 0 ? 3 : 1;
+        const overclockActive = this.powerups.double_stats > 0;
+        const dmgMult = overclockActive ? 2.5 : 1;
 
         const baseDmg = BASE_STATS.player.damage + (this.level - 1);
-        this.damage = Math.floor(baseDmg * (1 + this.modifiers.damage) * powerupMult);
+        this.damage = Math.floor(baseDmg * (1 + this.modifiers.damage) * dmgMult);
 
         const newDelay = BASE_STATS.player.attackSpeed / (1 + this.modifiers.attackSpeed);
-        const finalDelay = powerupMult > 1 ? newDelay / 2 : newDelay;
+        const finalDelay = overclockActive ? newDelay / 2 : newDelay;
         this.attackSpeed = Math.max(4, finalDelay);
 
         const magnetMult = this.powerups.magnet > 0 ? 5 : 1;
@@ -191,6 +202,7 @@ export class Player implements IPlayer {
         this.dashCooldown = this.dashMaxCooldown;
         this.dashGhostTimer = 0;
 
+        triggerHaptic(12);
         soundManager.play('dash', 'sfx', 0.6);
         this.callbacks.onCreateParticles(this.x, this.y, 8, '#00f5d4');
         return true;
@@ -229,6 +241,7 @@ export class Player implements IPlayer {
         this.xpToNext = Math.floor(this.xpToNext * 1.19) + 35;
         this.hp = Math.min(this.hp + this.maxHp * 0.3, this.maxHp);
 
+        triggerHaptic(15);
         this.recalculateStats();
         this.callbacks.onLevelUp();
     }
@@ -241,12 +254,17 @@ export class Player implements IPlayer {
         worldWidth: number,
         worldHeight: number,
         delta: number = 1,
-        walls: Wall[] = []
+        walls: Wall[] = [],
+        perimeterThickness: number = 32,
+        spawnLightningArc?: LightningArcSpawner,
+        spawnSeekerMissile?: SeekerMissileSpawner
     ): void {
+        if (this.hp <= 0) return;
+
         const dtSec = delta / 60;
 
         // Regen
-        if (this.regen > 0 && this.hp < this.maxHp) {
+        if (this.hp > 0 && this.regen > 0 && this.hp < this.maxHp) {
             const regenPerFrame = (this.regen / 60) * delta;
             this.hp = Math.min(this.maxHp, this.hp + regenPerFrame);
         }
@@ -277,6 +295,11 @@ export class Player implements IPlayer {
             this.triggerDash(input.moveX, input.moveY);
         }
 
+        const minBound = perimeterThickness + this.radius;
+        const maxBoundX = Math.max(minBound, worldWidth - perimeterThickness - this.radius);
+        const maxBoundY = Math.max(minBound, worldHeight - perimeterThickness - this.radius);
+        const overclockSpeedMult = this.powerups.double_stats > 0 ? 1.3 : 1.0;
+
         // Movement (Dash overrides standard velocity)
         if (this.dashActiveTimer > 0) {
             this.dashActiveTimer = Math.max(0, this.dashActiveTimer - dtSec);
@@ -286,12 +309,12 @@ export class Player implements IPlayer {
                 this.dashGhostTimer = 0.032;
             }
 
-            const dashSpeed = this.speed * 3.2;
+            const dashSpeed = this.speed * overclockSpeedMult * 3.2;
             this.x += this.dashDirX * dashSpeed * delta;
             this.y += this.dashDirY * dashSpeed * delta;
 
-            this.x = Math.max(this.radius, Math.min(worldWidth - this.radius, this.x));
-            this.y = Math.max(this.radius, Math.min(worldHeight - this.radius, this.y));
+            this.x = Math.max(minBound, Math.min(maxBoundX, this.x));
+            this.y = Math.max(minBound, Math.min(maxBoundY, this.y));
 
             if (walls.length > 0) {
                 resolveWallCollisionsInPlace(this, this.radius, walls);
@@ -302,12 +325,12 @@ export class Player implements IPlayer {
             const magSq = mx * mx + my * my;
             if (magSq > 0.0001) {
                 const boostMult = this.speedBoostTimer > 0 ? this.speedBoostMult : 1.0;
-                const effectiveSpeed = this.speed * this.slowMultiplier * boostMult;
+                const effectiveSpeed = this.speed * overclockSpeedMult * this.slowMultiplier * boostMult;
                 this.x += mx * effectiveSpeed * delta;
                 this.y += my * effectiveSpeed * delta;
 
-                this.x = Math.max(this.radius, Math.min(worldWidth - this.radius, this.x));
-                this.y = Math.max(this.radius, Math.min(worldHeight - this.radius, this.y));
+                this.x = Math.max(minBound, Math.min(maxBoundX, this.x));
+                this.y = Math.max(minBound, Math.min(maxBoundY, this.y));
 
                 if (walls.length > 0) {
                     resolveWallCollisionsInPlace(this, this.radius, walls);
@@ -318,12 +341,21 @@ export class Player implements IPlayer {
         }
 
         // Weapon System (queries SpatialHash)
-        this.weaponManager.update(delta, spatialHash, frameCount, worldWidth, worldHeight, spawnBullet);
+        this.weaponManager.update(
+            delta,
+            spatialHash,
+            frameCount,
+            worldWidth,
+            worldHeight,
+            spawnBullet,
+            spawnLightningArc,
+            spawnSeekerMissile
+        );
 
         // Update Powerups
         let statsChanged = false;
         let hasActivePowerups = false;
-        const keys = Object.keys(this.powerups) as PowerupType[];
+        const keys = Object.keys(this.powerups) as TimedPowerupKey[];
         for (let i = 0; i < keys.length; i++) {
             const key = keys[i];
             if (this.powerups[key] > 0) {
@@ -376,6 +408,7 @@ export class Player implements IPlayer {
 
         this.hp = Math.max(0, this.hp - amount);
         this.invincibilityTimer = 60;
+        triggerHaptic(20);
         soundManager.play('damage', 'sfx', 0.4);
         this.callbacks.onCreateParticles(this.x, this.y, 6, CONFIG.COLORS.danger);
         this.callbacks.onPlayerDamaged?.();
@@ -399,6 +432,29 @@ export class Player implements IPlayer {
     }
 
     applyPowerup(type: PowerupType, durationFrames: number): void {
+        if (type === 'emp_nuke') {
+            this.callbacks.onEmpNuke?.();
+            this.callbacks.onCreateParticles(this.x, this.y, 24, '#00f5d4');
+            return;
+        }
+        if (type === 'medkit') {
+            const healAmount = Math.round(this.maxHp * 0.35);
+            this.hp = Math.min(this.maxHp, this.hp + healAmount);
+            this.slowMultiplier = 1.0;
+            soundManager.play('medkit', 'sfx', 0.75);
+            this.callbacks.onMedkit?.(healAmount);
+            this.callbacks.onCreateParticles(this.x, this.y, 18, '#70e000');
+            this.syncStats();
+            return;
+        }
+
+        if (type === 'magnet') {
+            this.callbacks.onMagnetVacuum?.();
+        } else if (type === 'time_freeze') {
+            soundManager.play('time_freeze', 'sfx', 0.75);
+            this.callbacks.onTimeFreeze?.(durationFrames);
+        }
+
         this.powerups[type] = durationFrames;
         this.activeMaxDurations[type] = durationFrames;
         this.recalculateStats();

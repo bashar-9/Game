@@ -33,6 +33,7 @@ export default function DevMenu({
     double_stats: false,
     invulnerability: false,
     magnet: false,
+    time_freeze: false,
   });
 
   const handleVolumeChange = (cat: AudioCategory, val: number) => {
@@ -335,11 +336,12 @@ export default function DevMenu({
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">
               Initial Powerups
             </span>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {[
                 { id: 'double_stats', label: 'OVERCLOCK', color: '#ff2a6d', icon: 'overclock' },
                 { id: 'invulnerability', label: 'SHIELD', color: '#ffb703', icon: 'privilege_esc' },
                 { id: 'magnet', label: 'SIPHON', color: '#00f5d4', icon: 'data_siphon' },
+                { id: 'time_freeze', label: 'CLOCK_HALT', color: '#38bdf8', icon: 'time_freeze' },
               ].map((p) => {
                 const isActive = powerups[p.id];
                 return (
@@ -405,9 +407,9 @@ export default function DevMenu({
                           : 'bg-[#0b0e14] border-[#334155]'
                     )}
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <GameIcon id={u.icon} size={20} />
-                      <div className="flex flex-col min-w-0">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1 pr-2">
+                      <GameIcon id={u.icon} size={20} className="shrink-0" />
+                      <div className="flex flex-col min-w-0 flex-1">
                         <span
                           className={cn(
                             'font-bold text-xs truncate',
@@ -421,7 +423,7 @@ export default function DevMenu({
                           {u.name}
                         </span>
                         <span className="text-[9px] text-slate-400 truncate">
-                          {u.stat} • Max {u.maxLevel}
+                          {u.stat} • MAX {u.maxLevel}
                         </span>
                       </div>
                     </div>

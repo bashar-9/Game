@@ -1,9 +1,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Volume2, VolumeX, Music, Speaker, Monitor } from 'lucide-react';
+import { Volume2, VolumeX, Music, Speaker, Monitor, Sparkles } from 'lucide-react';
 import { StatsDisplay } from './StatsDisplay';
 import { soundManager, AudioCategory } from '@/lib/game/SoundManager';
+import type { QualityMode } from '@/lib/game/types';
 import { cn } from '@/lib/utils';
 
 interface PauseMenuProps {
@@ -11,7 +12,15 @@ interface PauseMenuProps {
   onQuit: () => void;
   crtEnabled: boolean;
   onToggleCrt: () => void;
+  qualityMode?: QualityMode;
+  onChangeQuality?: (mode: QualityMode) => void;
 }
+
+const QUALITY_MODES: Array<{ id: QualityMode; label: string }> = [
+  { id: 'auto', label: 'AUTO' },
+  { id: 'high', label: 'HIGH' },
+  { id: 'lite', label: 'LITE' },
+];
 
 const MIXER_CHANNELS: Array<{
   cat: AudioCategory;
@@ -28,6 +37,8 @@ export default function PauseMenu({
   onQuit,
   crtEnabled,
   onToggleCrt,
+  qualityMode = 'auto',
+  onChangeQuality,
 }: PauseMenuProps) {
   const [volumes, setVolumes] = useState<Record<AudioCategory, number>>(() => ({
     master: soundManager.getChannelState('master').volume,
@@ -60,12 +71,12 @@ export default function PauseMenu({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0b0e14]/90 p-3 sm:p-5">
-      <div className="pixel-panel w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden bg-[#0f141e]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0b0e14]/90 p-3 sm:p-5 safe-pt safe-pb safe-px">
+      <div className="pixel-panel w-full max-w-4xl max-h-[92dvh] flex flex-col overflow-hidden bg-[#0f141e]">
         {/* Header */}
-        <div className="px-5 py-4 shrink-0 border-b-2 border-[#334155] bg-[#121722] flex items-center justify-between gap-4">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 shrink-0 border-b-2 border-[#334155] bg-[#121722] flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="font-pixel text-base sm:text-xl text-[#ffb703] pixel-text-shadow">
+            <h2 className="font-pixel text-sm sm:text-xl text-[#ffb703] pixel-text-shadow">
               PROCESS HALTED
             </h2>
             <p className="text-slate-400 text-[10px] sm:text-xs mt-1 uppercase tracking-widest">
@@ -73,33 +84,64 @@ export default function PauseMenu({
             </p>
           </div>
 
-          {/* CRT Toggle */}
-          <button
-            id="btn-toggle-crt"
-            type="button"
-            aria-label="Toggle CRT Scanlines"
-            aria-pressed={crtEnabled}
-            onClick={onToggleCrt}
-            className={cn(
-              'pixel-btn px-3 py-2 flex items-center gap-2 text-xs font-bold uppercase',
-              crtEnabled
-                ? 'bg-[#0f141e] border-[#00f5d4] text-[#00f5d4]'
-                : 'bg-[#0b0e14] border-[#334155] text-slate-400'
-            )}
-          >
-            <Monitor className="w-4 h-4 shrink-0" />
-            <span>CRT</span>
-            <span
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Graphics Quality Selector */}
+            <div
+              className="flex items-center gap-1 bg-[#0b0e14] border-2 border-[#334155] p-1"
+              role="group"
+              aria-label="Graphics Quality"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#ffb703] mx-1 shrink-0 hidden sm:block" />
+              {QUALITY_MODES.map((mode) => {
+                const isActive = qualityMode === mode.id;
+                return (
+                  <button
+                    key={mode.id}
+                    id={`btn-quality-${mode.id}`}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => onChangeQuality?.(mode.id)}
+                    className={cn(
+                      'px-2 py-1.5 min-h-[36px] text-[10px] font-bold uppercase cursor-pointer transition-colors',
+                      isActive
+                        ? 'bg-[#00f5d4] text-[#0b0e14]'
+                        : 'text-slate-400 hover:text-white'
+                    )}
+                  >
+                    {mode.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* CRT Toggle */}
+            <button
+              id="btn-toggle-crt"
+              type="button"
+              aria-label="Toggle CRT Scanlines"
+              aria-pressed={crtEnabled}
+              onClick={onToggleCrt}
               className={cn(
-                'px-1.5 py-0.5 text-[10px] font-black',
+                'pixel-btn px-3 py-2 min-h-[44px] flex items-center gap-2 text-xs font-bold uppercase',
                 crtEnabled
-                  ? 'bg-[#00f5d4] text-[#0b0e14]'
-                  : 'bg-[#1e293b] text-slate-400'
+                  ? 'bg-[#0f141e] border-[#00f5d4] text-[#00f5d4]'
+                  : 'bg-[#0b0e14] border-[#334155] text-slate-400'
               )}
             >
-              {crtEnabled ? 'ON' : 'OFF'}
-            </span>
-          </button>
+              <Monitor className="w-4 h-4 shrink-0" />
+              <span>CRT</span>
+              <span
+                className={cn(
+                  'px-1.5 py-0.5 text-[10px] font-black',
+                  crtEnabled
+                    ? 'bg-[#00f5d4] text-[#0b0e14]'
+                    : 'bg-[#1e293b] text-slate-400'
+                )}
+              >
+                {crtEnabled ? 'ON' : 'OFF'}
+              </span>
+            </button>
+          </div>
         </div>
 
         {/* Body */}

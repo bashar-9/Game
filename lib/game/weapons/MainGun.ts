@@ -11,12 +11,20 @@ export class MainGun implements Weapon {
     }
 
     update(ctx: WeaponContext): void {
+        const target = ctx.spatialHash.findNearest(this.player.x, this.player.y, 650, (e) => e.hp > 0);
+        if (target) {
+            this.player.hasLockedTarget = true;
+            this.player.lockedTargetX = target.x;
+            this.player.lockedTargetY = target.y;
+        } else {
+            this.player.hasLockedTarget = false;
+        }
+
         if (this.cooldown > 0) {
             this.cooldown -= ctx.delta;
             return;
         }
 
-        const target = ctx.spatialHash.findNearest(this.player.x, this.player.y, 650, (e) => e.hp > 0);
         if (target) {
             this.shoot(target, ctx.spawnBullet);
             this.cooldown = this.player.attackSpeed;
@@ -26,6 +34,7 @@ export class MainGun implements Weapon {
     shoot(target: IEnemy, spawnBullet: BulletSpawner): void {
         const angle = Math.atan2(target.y - this.player.y, target.x - this.player.x);
         const spreadStep = 0.15;
+        const effectiveCrit = Math.min(0.95, this.player.critChance + (this.player.comboCritBonus ?? 0));
 
         for (let i = 0; i < this.player.projectileCount; i++) {
             let offsetMultiplier = 0;
@@ -38,7 +47,7 @@ export class MainGun implements Weapon {
             const vx = Math.cos(currentAngle) * this.player.bulletSpeed;
             const vy = Math.sin(currentAngle) * this.player.bulletSpeed;
 
-            const isCrit = Math.random() < this.player.critChance;
+            const isCrit = Math.random() < effectiveCrit;
             const finalDamage = isCrit
                 ? Math.floor(this.player.damage * this.player.critMultiplier)
                 : this.player.damage;

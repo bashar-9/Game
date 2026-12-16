@@ -22,7 +22,16 @@ export type SoundName =
     | 'powerup'
     | 'boss_warning'
     | 'wave_start'
-    | 'boost';
+    | 'boost'
+    | 'emp_nuke'
+    | 'medkit'
+    | 'time_freeze'
+    | 'lightning'
+    | 'missile'
+    | 'crate_break'
+    | 'terminal_tick'
+    | 'terminal_capture'
+    | 'combo_up';
 
 export type AudioCategory = 'master' | 'music' | 'sfx' | 'ui';
 

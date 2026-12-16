@@ -7,6 +7,9 @@ export class Camera {
     prevY: number = 0;
     width: number;
     height: number;
+    viewScale: number = 1;
+    viewWorldWidth: number;
+    viewWorldHeight: number;
     shakeOffsetX: number = 0;
     shakeOffsetY: number = 0;
     trauma: number = 0;
@@ -18,10 +21,18 @@ export class Camera {
     constructor(viewportWidth: number, viewportHeight: number, initialX: number = 0, initialY: number = 0) {
         this.width = viewportWidth;
         this.height = viewportHeight;
+        this.viewWorldWidth = viewportWidth;
+        this.viewWorldHeight = viewportHeight;
         this.x = initialX;
         this.y = initialY;
         this.prevX = initialX;
         this.prevY = initialY;
+    }
+
+    setViewScale(scale: number): void {
+        this.viewScale = Math.max(0.5, Math.min(2.0, scale));
+        this.viewWorldWidth = this.width / this.viewScale;
+        this.viewWorldHeight = this.height / this.viewScale;
     }
 
     snapshot(): void {
@@ -30,10 +41,10 @@ export class Camera {
     }
 
     snapTo(targetX: number, targetY: number, worldWidth: number, worldHeight: number): void {
-        const maxCamX = Math.max(0, worldWidth - this.width);
-        const maxCamY = Math.max(0, worldHeight - this.height);
-        this.x = Math.max(0, Math.min(maxCamX, targetX - this.width / 2));
-        this.y = Math.max(0, Math.min(maxCamY, targetY - this.height / 2));
+        const maxCamX = Math.max(0, worldWidth - this.viewWorldWidth);
+        const maxCamY = Math.max(0, worldHeight - this.viewWorldHeight);
+        this.x = Math.max(0, Math.min(maxCamX, targetX - this.viewWorldWidth / 2));
+        this.y = Math.max(0, Math.min(maxCamY, targetY - this.viewWorldHeight / 2));
         this.prevX = this.x;
         this.prevY = this.y;
     }
@@ -49,11 +60,11 @@ export class Camera {
         worldHeight: number,
         dtSec: number = 1 / 60
     ): void {
-        const maxCamX = Math.max(0, worldWidth - this.width);
-        const maxCamY = Math.max(0, worldHeight - this.height);
+        const maxCamX = Math.max(0, worldWidth - this.viewWorldWidth);
+        const maxCamY = Math.max(0, worldHeight - this.viewWorldHeight);
 
-        const desiredX = Math.max(0, Math.min(maxCamX, targetX - this.width / 2));
-        const desiredY = Math.max(0, Math.min(maxCamY, targetY - this.height / 2));
+        const desiredX = Math.max(0, Math.min(maxCamX, targetX - this.viewWorldWidth / 2));
+        const desiredY = Math.max(0, Math.min(maxCamY, targetY - this.viewWorldHeight / 2));
 
         // Exponential frame-rate-independent smoothing
         const t = 1 - Math.exp(-this.smoothSpeed * dtSec);
@@ -87,13 +98,15 @@ export class Camera {
     resize(newWidth: number, newHeight: number): void {
         this.width = newWidth;
         this.height = newHeight;
+        this.viewWorldWidth = newWidth / this.viewScale;
+        this.viewWorldHeight = newHeight / this.viewScale;
     }
 
     isVisible(x: number, y: number, w: number, h: number, pad: number = 0): boolean {
         const vx = this.x - pad;
         const vy = this.y - pad;
-        const vw = this.width + pad * 2;
-        const vh = this.height + pad * 2;
+        const vw = this.viewWorldWidth + pad * 2;
+        const vh = this.viewWorldHeight + pad * 2;
         return !(
             x + w < vx ||
             x > vx + vw ||

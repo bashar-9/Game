@@ -26,6 +26,7 @@ const HpAndDashPanel = memo(function HpAndDashPanel({ onDash }: { onDash?: () =>
   const maxHp = useGameStore((s) => s.maxHp);
   const level = useGameStore((s) => s.level);
   const dashCooldownPct = useGameStore((s) => s.dashCooldownPct);
+  const isMobileViewport = useGameStore((s) => s.isMobileViewport);
 
   const safeMaxHp = Math.max(1, maxHp);
   const hpRatio = Math.max(0, Math.min(1, hp / safeMaxHp));
@@ -36,18 +37,18 @@ const HpAndDashPanel = memo(function HpAndDashPanel({ onDash }: { onDash?: () =>
   const dashReady = dashPct >= 0.999;
 
   return (
-    <div className="flex flex-col gap-1.5 w-44 sm:w-64 pointer-events-auto">
+    <div className="flex flex-col gap-1.5 w-36 sm:w-64 pointer-events-auto">
       {/* HP Bar */}
       <div
         className={cn(
-          'pixel-panel-sm p-2 bg-[#0f141e]/95',
+          'pixel-panel-sm p-1.5 sm:p-2 bg-[#0f141e]/95',
           isCritical ? 'border-[#ff2a6d]' : 'border-[#334155]'
         )}
       >
-        <div className="flex items-center justify-between gap-2 mb-1">
+        <div className="flex items-center justify-between gap-1.5 mb-1">
           <div
             className={cn(
-              'flex items-center gap-1.5 font-bold text-xs sm:text-sm tabular-nums',
+              'flex items-center gap-1 font-bold text-[11px] sm:text-sm tabular-nums',
               isCritical ? 'text-[#ff2a6d] animate-pixel-blink' : 'text-[#00f5d4]'
             )}
           >
@@ -56,14 +57,14 @@ const HpAndDashPanel = memo(function HpAndDashPanel({ onDash }: { onDash?: () =>
               {Math.ceil(hp)}/{Math.ceil(maxHp)}
             </span>
           </div>
-          <span className="px-1.5 py-0.5 bg-[#ffb703] text-[#0b0e14] font-pixel text-[9px] leading-none">
-            VER.{level}
+          <span className="px-1.5 py-0.5 bg-[#ffb703] text-[#0b0e14] font-pixel text-[8px] sm:text-[9px] leading-none shrink-0">
+            V.{level}
           </span>
         </div>
 
         <div
           className={cn(
-            'relative h-3 sm:h-3.5 bg-[#0b0e14] border-2 overflow-hidden',
+            'relative h-2.5 sm:h-3.5 bg-[#0b0e14] border-2 overflow-hidden',
             isCritical ? 'border-[#ff2a6d]' : 'border-[#334155]'
           )}
         >
@@ -78,43 +79,171 @@ const HpAndDashPanel = memo(function HpAndDashPanel({ onDash }: { onDash?: () =>
         </div>
       </div>
 
-      {/* Phase Dash Meter + Mobile Tap Button */}
-      <div className="pixel-panel-sm p-1.5 sm:p-2 bg-[#0f141e]/95 flex items-center gap-2">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center justify-between text-[10px] font-bold mb-1">
-            <span className="text-slate-300 tracking-wider">DASH [SPACE]</span>
-            <span className={dashReady ? 'text-[#00f5d4]' : 'text-[#ffb703]'}>
-              {dashReady ? 'READY' : `${Math.round(dashPct * 100)}%`}
-            </span>
+      {/* Phase Dash Meter (Desktop Only) */}
+      {!isMobileViewport && (
+        <div className="pixel-panel-sm p-1.5 sm:p-2 bg-[#0f141e]/95 flex items-center gap-2">
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center justify-between text-[9px] sm:text-[10px] font-bold mb-1">
+              <span className="text-slate-300 tracking-wider truncate">
+                <span className="sm:hidden">DASH</span>
+                <span className="hidden sm:inline">DASH [SPACE]</span>
+              </span>
+              <span className={dashReady ? 'text-[#00f5d4]' : 'text-[#ffb703]'}>
+                {dashReady ? 'READY' : `${Math.round(dashPct * 100)}%`}
+              </span>
+            </div>
+            <div className="relative h-2 bg-[#0b0e14] border border-[#334155] overflow-hidden">
+              <div
+                className={cn(
+                  'h-full transition-[width] duration-75',
+                  dashReady ? 'bg-[#00f5d4]' : 'bg-[#ffb703]'
+                )}
+                style={{ width: `${dashPct * 100}%` }}
+              />
+              <div className="absolute inset-0 pixel-segments pointer-events-none" />
+            </div>
           </div>
-          <div className="relative h-2 bg-[#0b0e14] border border-[#334155] overflow-hidden">
-            <div
-              className={cn(
-                'h-full transition-[width] duration-75',
-                dashReady ? 'bg-[#00f5d4]' : 'bg-[#ffb703]'
-              )}
-              style={{ width: `${dashPct * 100}%` }}
-            />
-            <div className="absolute inset-0 pixel-segments pointer-events-none" />
-          </div>
-        </div>
 
-        <button
-          id="btn-dash"
-          type="button"
-          aria-label="Trigger Phase Dash"
-          onClick={onDash}
-          disabled={!dashReady}
+          <button
+            id="btn-dash"
+            type="button"
+            aria-label="Trigger Phase Dash"
+            onClick={onDash}
+            disabled={!dashReady}
+            className={cn(
+              'pixel-btn px-2 py-1.5 text-[10px] font-bold uppercase hidden sm:flex items-center gap-1 shrink-0',
+              dashReady
+                ? 'bg-[#00f5d4] border-[#00f5d4] text-[#0b0e14]'
+                : 'bg-[#121722] border-[#334155] text-slate-500'
+            )}
+          >
+            <Zap className="w-3 h-3 fill-current" />
+            <span>DASH</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+});
+
+const MobileDashButton = memo(function MobileDashButton({ onDash }: { onDash?: () => void }) {
+  const dashCooldownPct = useGameStore((s) => s.dashCooldownPct);
+  const isMobileViewport = useGameStore((s) => s.isMobileViewport);
+
+  const dashPct = Math.max(0, Math.min(1, dashCooldownPct));
+  const dashReady = dashPct >= 0.999;
+
+  return (
+    <button
+      id="btn-dash-mobile"
+      type="button"
+      aria-label="Phase Dash"
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        if (dashReady) {
+          onDash?.();
+        }
+      }}
+      onTouchStart={(e) => {
+        e.stopPropagation();
+      }}
+      className={cn(
+        'fixed right-4 bottom-12 safe-pb z-20 pointer-events-auto w-[68px] h-[68px] [@media(max-height:460px)]:w-[60px] [@media(max-height:460px)]:h-[60px] flex-col items-center justify-center border-2 select-none touch-none overflow-hidden transition-transform active:scale-95',
+        isMobileViewport ? 'flex' : 'flex sm:hidden',
+        dashReady
+          ? 'bg-[#091c1a]/95 border-[#00f5d4] text-[#00f5d4] shadow-[0_0_0_2px_#05070e,4px_4px_0_0_#05070e]'
+          : 'bg-[#0f141e]/90 border-[#334155] text-slate-400 shadow-[0_0_0_2px_#05070e,3px_3px_0_0_#05070e]'
+      )}
+      style={{
+        clipPath:
+          'polygon(14% 0%, 86% 0%, 100% 14%, 100% 86%, 86% 100%, 14% 100%, 0% 86%, 0% 14%)',
+      }}
+    >
+      {/* Live fill gauge from bottom */}
+      <div
+        className={cn(
+          'absolute inset-x-0 bottom-0 pointer-events-none transition-[height] duration-75',
+          dashReady ? 'bg-[#00f5d4]/25' : 'bg-[#ffb703]/20'
+        )}
+        style={{ height: `${dashPct * 100}%` }}
+      />
+
+      <Zap
+        className={cn(
+          'relative z-10 w-5 h-5 mb-0.5',
+          dashReady ? 'text-[#00f5d4] fill-current animate-pixel-blink' : 'text-[#ffb703]'
+        )}
+      />
+      <span
+        className={cn(
+          'relative z-10 font-pixel text-[8px] leading-none tracking-tight',
+          dashReady ? 'text-white' : 'text-[#ffb703]'
+        )}
+      >
+        {dashReady ? 'READY' : `${Math.round(dashPct * 100)}%`}
+      </span>
+      <span className="relative z-10 font-mono text-[8px] font-bold text-slate-300 mt-0.5 leading-none">
+        DASH
+      </span>
+    </button>
+  );
+});
+
+const ComboStreakBadge = memo(function ComboStreakBadge() {
+  const comboCount = useGameStore((s) => s.comboCount);
+  const comboMultiplier = useGameStore((s) => s.comboMultiplier);
+  const comboTimerPct = useGameStore((s) => s.comboTimerPct);
+
+  if (comboCount < 3) return null;
+
+  const isOverdrive = comboMultiplier >= 5;
+  const isHot = comboMultiplier >= 3 && !isOverdrive;
+  const timerWidth = Math.max(0, Math.min(100, comboTimerPct * 100));
+
+  const accentBorder = isOverdrive
+    ? 'border-[#ff2a6d]'
+    : isHot
+      ? 'border-[#ff5e3a]'
+      : 'border-[#ffb703]';
+  const accentText = isOverdrive
+    ? 'text-[#ff2a6d]'
+    : isHot
+      ? 'text-[#ff5e3a]'
+      : 'text-[#ffb703]';
+  const accentBar = isOverdrive
+    ? 'bg-[#ff2a6d]'
+    : isHot
+      ? 'bg-[#ff5e3a]'
+      : 'bg-[#ffb703]';
+
+  return (
+    <div
+      id="combo-streak-widget"
+      className={cn(
+        'pixel-panel-sm px-2.5 py-1 bg-[#0f141e]/95 flex flex-col gap-1 min-w-[140px] sm:min-w-[172px]',
+        accentBorder
+      )}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span
           className={cn(
-            'pixel-btn px-2 py-1.5 text-[10px] font-bold uppercase flex items-center gap-1 shrink-0',
-            dashReady
-              ? 'bg-[#00f5d4] border-[#00f5d4] text-[#0b0e14]'
-              : 'bg-[#121722] border-[#334155] text-slate-500'
+            'font-pixel text-[9px] sm:text-[10px] tracking-wider leading-none',
+            accentText,
+            isOverdrive && 'animate-pixel-blink'
           )}
         >
-          <Zap className="w-3 h-3 fill-current" />
-          <span className="hidden sm:inline">DASH</span>
-        </button>
+          x{comboMultiplier} {isOverdrive ? 'OVERDRIVE!' : 'COMBO'}
+        </span>
+        <span className="font-mono text-[10px] font-bold text-slate-200 tabular-nums leading-none">
+          {comboCount} HIT
+        </span>
+      </div>
+      <div className="relative h-1.5 bg-[#0b0e14] border border-[#334155] overflow-hidden">
+        <div
+          className={cn('h-full transition-[width] duration-75', accentBar)}
+          style={{ width: `${timerWidth}%` }}
+        />
+        <div className="absolute inset-0 pixel-segments pointer-events-none" />
       </div>
     </div>
   );
@@ -141,6 +270,8 @@ const CenterWaveBossHud = memo(function CenterWaveBossHud() {
           WAVE {wave} {'//'} {waveName}
         </div>
       </div>
+
+      <ComboStreakBadge />
 
       {bossActive && (
         <div className="pixel-panel border-[#ff2a6d] bg-[#160b10]/95 px-3 py-1.5 w-56 sm:w-80 md:w-96">
@@ -203,7 +334,7 @@ const AlertBanner = memo(function AlertBanner() {
   }[bannerType || 'info'];
 
   return (
-    <div className="fixed left-1/2 -translate-x-1/2 top-32 sm:top-36 z-20 pointer-events-none animate-pixel-in max-w-[90vw]">
+    <div className="fixed left-1/2 -translate-x-1/2 top-36 sm:top-40 z-20 pointer-events-none animate-pixel-in max-w-[90vw]">
       <div
         className={cn(
           'pixel-panel px-3 py-2 flex items-center gap-2.5',
@@ -228,7 +359,7 @@ const PerfTelemetryOverlay = memo(function PerfTelemetryOverlay() {
   return (
     <div
       id="perf-hud-panel"
-      className="pixel-panel-sm bg-[#0b0e14]/95 border-[#00f5d4] px-3 py-2 text-[11px] font-mono text-slate-200 w-44 pointer-events-auto"
+      className="pixel-panel-sm bg-[#0b0e14]/95 border-[#00f5d4] px-3 py-2 text-[11px] font-mono text-slate-200 w-40 sm:w-44 pointer-events-auto"
     >
       <div className="text-[9px] font-pixel text-[#00f5d4] mb-1.5 border-b border-[#1e293b] pb-1">
         PERF TELEMETRY
@@ -310,8 +441,8 @@ const TopRightHud = memo(function TopRightHud({
 
   return (
     <div className="flex flex-col items-end gap-2 pointer-events-auto">
-      <div className="flex items-center gap-1.5 sm:gap-2">
-        <div className="pixel-panel-sm px-2 sm:px-2.5 py-1.5 bg-[#0f141e]/95 flex items-center gap-1.5 text-[#ff2a6d] font-bold text-xs sm:text-sm tabular-nums">
+      <div className="flex items-center gap-1 sm:gap-2">
+        <div className="pixel-panel-sm px-2 sm:px-2.5 py-2 sm:py-1.5 bg-[#0f141e]/95 flex items-center gap-1 text-[#ff2a6d] font-bold text-xs sm:text-sm tabular-nums">
           <Skull className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
           <span>{killCount.toLocaleString()}</span>
         </div>
@@ -322,7 +453,7 @@ const TopRightHud = memo(function TopRightHud({
           aria-label={muted ? 'Unmute Audio' : 'Mute Audio'}
           aria-pressed={muted}
           onClick={handleToggleMute}
-          className="pixel-btn p-2 bg-[#0f141e] border-[#334155] hover:border-[#00f5d4]"
+          className="pixel-btn w-11 h-11 sm:w-auto sm:h-auto sm:p-2 flex items-center justify-center bg-[#0f141e] border-[#334155] hover:border-[#00f5d4]"
           title={muted ? 'Unmute Audio' : 'Mute Audio'}
         >
           {muted ? (
@@ -339,7 +470,7 @@ const TopRightHud = memo(function TopRightHud({
           aria-pressed={showPerf}
           onClick={onTogglePerf}
           className={cn(
-            'pixel-btn p-2 bg-[#0f141e]',
+            'pixel-btn w-11 h-11 sm:w-auto sm:h-auto sm:p-2 flex items-center justify-center bg-[#0f141e]',
             showPerf
               ? 'border-[#00f5d4] text-[#00f5d4]'
               : 'border-[#334155] text-slate-300 hover:border-[#00f5d4]'
@@ -354,7 +485,7 @@ const TopRightHud = memo(function TopRightHud({
           type="button"
           aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
           onClick={handleToggleFullscreen}
-          className="pixel-btn p-2 bg-[#0f141e] border-[#334155] text-slate-200 hover:border-[#00f5d4]"
+          className="hidden sm:flex pixel-btn p-2 bg-[#0f141e] border-[#334155] text-slate-200 hover:border-[#00f5d4]"
           title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
         >
           {isFullscreen ? (
@@ -369,7 +500,7 @@ const TopRightHud = memo(function TopRightHud({
           type="button"
           aria-label="Pause Game"
           onClick={handlePause}
-          className="pixel-btn p-2 bg-[#0f141e] border-[#ffb703] text-[#ffb703] hover:bg-[#1a2234]"
+          className="pixel-btn w-11 h-11 sm:w-auto sm:h-auto sm:p-2 flex items-center justify-center bg-[#0f141e] border-[#ffb703] text-[#ffb703] hover:bg-[#1a2234]"
           title="Pause (ESC)"
         >
           <Pause className="w-4 h-4" />
@@ -383,12 +514,34 @@ const BottomXpBar = memo(function BottomXpBar() {
   const xp = useGameStore((s) => s.xp);
   const xpToNext = useGameStore((s) => s.xpToNext);
   const level = useGameStore((s) => s.level);
+  const activeTerminalProgress = useGameStore((s) => s.activeTerminalProgress);
 
   const xpPercent = Math.max(0, Math.min(100, (xp / Math.max(1, xpToNext)) * 100));
+  const terminalPct = Math.round(Math.max(0, Math.min(1, activeTerminalProgress)) * 100);
 
   return (
-    <div className="fixed bottom-0 left-0 w-full z-10 pointer-events-none">
-      <div className="px-2 sm:px-4 pb-1.5 flex items-center justify-between text-[10px] sm:text-xs font-mono">
+    <div className="fixed bottom-0 left-0 w-full z-10 pointer-events-none safe-pb">
+      {activeTerminalProgress > 0 && (
+        <div className="px-2 sm:px-4 pb-1.5 flex justify-center">
+          <div className="pixel-panel-sm bg-[#091817]/95 border-[#00f5d4] px-2.5 py-1 w-56 sm:w-80">
+            <div className="flex items-center justify-between gap-2 text-[9px] sm:text-[10px] font-bold mb-1">
+              <span className="font-pixel text-[8px] sm:text-[9px] text-[#00f5d4] tracking-wider">
+                OVERCHARGING TERMINAL
+              </span>
+              <span className="font-mono text-white tabular-nums">{terminalPct}%</span>
+            </div>
+            <div className="relative h-2 bg-[#0b0e14] border border-[#00f5d4]/60 overflow-hidden">
+              <div
+                className="h-full bg-[#00f5d4] transition-[width] duration-75"
+                style={{ width: `${terminalPct}%` }}
+              />
+              <div className="absolute inset-0 pixel-segments pointer-events-none" />
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="px-2 sm:px-4 pb-1.5 safe-px flex items-center justify-between text-[10px] sm:text-xs font-mono">
         <div className="pixel-panel-sm px-2 py-1 bg-[#0f141e]/95 border-[#ffb703] flex items-center gap-2">
           <span className="font-pixel text-[10px] text-[#ffb703]">VER.{level}</span>
           <span className="text-slate-300 tabular-nums">
@@ -428,13 +581,13 @@ export default function HUD({ onDash, onPause }: HUDProps) {
 
   return (
     <div className="fixed inset-0 pointer-events-none z-10">
-      <div className="w-full p-2 sm:p-4 flex items-start justify-between gap-2">
+      <div className="w-full p-2 sm:p-4 safe-pt safe-px flex items-start justify-between gap-2">
         <div className="flex flex-col items-start gap-2">
           <HpAndDashPanel onDash={onDash} />
           {showPerf && <PerfTelemetryOverlay />}
         </div>
 
-        <div className="hidden sm:block absolute left-1/2 -translate-x-1/2 top-2 sm:top-4">
+        <div className="hidden sm:block absolute left-1/2 -translate-x-1/2 top-2 sm:top-4 safe-pt">
           <CenterWaveBossHud />
         </div>
 
@@ -446,10 +599,13 @@ export default function HUD({ onDash, onPause }: HUDProps) {
       </div>
 
       {/* Mobile top-center stack */}
-      <div className="sm:hidden w-full flex justify-center mt-1 px-2">
-        <CenterWaveBossHud />
+      <div className="sm:hidden w-full flex justify-start pl-2 pr-[104px] mt-1 safe-px">
+        <div className="max-w-[260px]">
+          <CenterWaveBossHud />
+        </div>
       </div>
 
+      <MobileDashButton onDash={onDash} />
       <AlertBanner />
       <BottomXpBar />
     </div>

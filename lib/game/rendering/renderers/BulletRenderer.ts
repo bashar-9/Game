@@ -1,7 +1,14 @@
 import { spriteManager } from '../../AssetCache';
 import { Bullet } from '../../Bullet';
 import { Camera } from '../../Camera';
-import { EnemyBullet } from '../../types';
+import { EnemyBullet, SeekerMissile } from '../../types';
+
+function lerpAngle(prev: number, curr: number, alpha: number): number {
+    let diff = curr - prev;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    return prev + diff * alpha;
+}
 
 export class BulletRenderer {
     static drawPlayerBullets(
@@ -92,6 +99,62 @@ export class BulletRenderer {
                 dpr * (by - camY)
             );
             ctx.drawImage(enemySprite, -halfSize, -halfSize, drawSize, drawSize);
+            touchedTransform = true;
+        }
+
+        if (touchedTransform) {
+            ctx.setTransform(dpr, 0, 0, dpr, -camX * dpr, -camY * dpr);
+        }
+    }
+
+    static drawMissiles(
+        ctx: CanvasRenderingContext2D,
+        missiles: SeekerMissile[],
+        alpha: number,
+        camera: Camera,
+        dpr: number,
+        camX: number,
+        camY: number
+    ): void {
+        const len = missiles.length;
+        if (len === 0) return;
+
+        const missileSprite = spriteManager.get('bullet_missile');
+        let touchedTransform = false;
+
+        for (let i = 0; i < len; i++) {
+            const m = missiles[i];
+            const mx = m.prevX + (m.x - m.prevX) * alpha;
+            const my = m.prevY + (m.y - m.prevY) * alpha;
+
+            if (!camera.isCircleVisible(mx, my, 10, 28)) {
+                continue;
+            }
+
+            const angle = lerpAngle(m.prevRotation ?? 0, m.rotation ?? 0, alpha);
+            const cos = Math.cos(angle);
+            const sin = Math.sin(angle);
+            const drawSize = 18;
+            const halfSize = drawSize * 0.5;
+
+            // Crisp pixel thruster dot trail behind missile (in local rotated space: negative X)
+            ctx.setTransform(
+                dpr * cos,
+                dpr * sin,
+                -dpr * sin,
+                dpr * cos,
+                dpr * (mx - camX),
+                dpr * (my - camY)
+            );
+
+            ctx.fillStyle = '#ffb703';
+            ctx.fillRect(-halfSize - 4, -2, 4, 4);
+            ctx.fillStyle = '#ff2a6d';
+            ctx.fillRect(-halfSize - 9, -1, 3, 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(-halfSize - 2, -1, 2, 2);
+
+            ctx.drawImage(missileSprite, -halfSize, -halfSize, drawSize, drawSize);
             touchedTransform = true;
         }
 

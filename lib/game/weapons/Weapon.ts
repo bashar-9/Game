@@ -12,6 +12,20 @@ export type BulletSpawner = (
     isCrit: boolean
 ) => void;
 
+export type LightningArcSpawner = (
+    points: Array<{ x: number; y: number }>,
+    color: string
+) => void;
+
+export type SeekerMissileSpawner = (
+    x: number,
+    y: number,
+    vx: number,
+    vy: number,
+    damage: number,
+    blastRadius: number
+) => void;
+
 export interface WeaponContext {
     delta: number;
     spatialHash: SpatialHash<IEnemy>;
@@ -19,6 +33,8 @@ export interface WeaponContext {
     worldWidth: number;
     worldHeight: number;
     spawnBullet: BulletSpawner;
+    spawnLightningArc?: LightningArcSpawner;
+    spawnSeekerMissile?: SeekerMissileSpawner;
 }
 
 export interface Weapon {

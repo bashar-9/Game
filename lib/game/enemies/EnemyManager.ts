@@ -85,14 +85,16 @@ export class EnemyManager {
         const minBound = 48;
         const maxBoundX = Math.max(minBound + 1, this.worldWidth - 48);
         const maxBoundY = Math.max(minBound + 1, this.worldHeight - 48);
+        const vw = camera.viewWorldWidth;
+        const vh = camera.viewWorldHeight;
 
         this.validSidesScratch.length = 0;
         if (camera.y - 70 >= minBound) this.validSidesScratch.push(0); // top
-        if (camera.x + camera.width + 70 <= maxBoundX) this.validSidesScratch.push(1); // right
-        if (camera.y + camera.height + 70 <= maxBoundY) this.validSidesScratch.push(2); // bottom
+        if (camera.x + vw + 70 <= maxBoundX) this.validSidesScratch.push(1); // right
+        if (camera.y + vh + 70 <= maxBoundY) this.validSidesScratch.push(2); // bottom
         if (camera.x - 70 >= minBound) this.validSidesScratch.push(3); // left
 
-        const minSafeDist = Math.min(240, Math.min(camera.width, camera.height) * 0.4);
+        const minSafeDist = Math.min(240, Math.min(vw, vh) * 0.4);
         const minSafeDistSq = minSafeDist * minSafeDist;
 
         for (let attempt = 0; attempt < 12; attempt++) {
@@ -103,21 +105,21 @@ export class EnemyManager {
             if (this.validSidesScratch.length > 0) {
                 const side = this.validSidesScratch[Math.floor(Math.random() * this.validSidesScratch.length)];
                 if (side === 0) {
-                    sx = camera.x - margin + Math.random() * (camera.width + margin * 2);
+                    sx = camera.x - margin + Math.random() * (vw + margin * 2);
                     sy = camera.y - margin;
                 } else if (side === 1) {
-                    sx = camera.x + camera.width + margin;
-                    sy = camera.y - margin + Math.random() * (camera.height + margin * 2);
+                    sx = camera.x + vw + margin;
+                    sy = camera.y - margin + Math.random() * (vh + margin * 2);
                 } else if (side === 2) {
-                    sx = camera.x - margin + Math.random() * (camera.width + margin * 2);
-                    sy = camera.y + camera.height + margin;
+                    sx = camera.x - margin + Math.random() * (vw + margin * 2);
+                    sy = camera.y + vh + margin;
                 } else {
                     sx = camera.x - margin;
-                    sy = camera.y - margin + Math.random() * (camera.height + margin * 2);
+                    sy = camera.y - margin + Math.random() * (vh + margin * 2);
                 }
             } else {
                 const angle = Math.random() * Math.PI * 2;
-                const dist = Math.max(360, Math.hypot(camera.width, camera.height) * 0.55);
+                const dist = Math.max(360, Math.hypot(vw, vh) * 0.55);
                 sx = playerX + Math.cos(angle) * dist;
                 sy = playerY + Math.sin(angle) * dist;
             }
@@ -213,7 +215,8 @@ export class EnemyManager {
         player: IPlayer,
         gameTime: number,
         difficulty: number,
-        walls: Wall[]
+        walls: Wall[],
+        perimeterThickness: number = 32
     ): void {
         this.gameTime = gameTime;
         this.difficulty = difficulty;
@@ -228,7 +231,8 @@ export class EnemyManager {
                 walls,
                 this.worldWidth,
                 this.worldHeight,
-                this.onSpawnEnemyBullet
+                this.onSpawnEnemyBullet,
+                perimeterThickness
             );
         }
     }

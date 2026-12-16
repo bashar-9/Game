@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, useSyncExternalStore } from 'react';
 import GameCanvas from '@/components/game/GameCanvas';
 import HUD from '@/components/ui/HUD';
 import PowerupsHUD from '@/components/ui/PowerupsHUD';
@@ -13,14 +13,21 @@ import BalanceTester from '@/components/ui/BalanceTester';
 import { useGameStore } from '@/store/useGameStore';
 import { Engine } from '@/lib/game/Engine';
 import { resetUpgrades } from '@/lib/config';
-import type { DevConfig } from '@/lib/game/types';
+import type { DevConfig, QualityMode } from '@/lib/game/types';
+
+const emptySubscribe = () => () => {};
+function getClientDefaultCrt(): boolean {
+  return !(window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 640);
+}
 
 export default function Home() {
   const [gameState, setGameState] = useState<'start' | 'playing' | 'balanceTester'>('start');
   const [diffMode, setDiffMode] = useState<'easy' | 'medium' | 'hard'>('easy');
   const [initialConfig, setInitialConfig] = useState<DevConfig | null>(null);
   const [showDevMenu, setShowDevMenu] = useState(false);
-  const [crtEnabled, setCrtEnabled] = useState(true);
+  const defaultCrt = useSyncExternalStore(emptySubscribe, getClientDefaultCrt, () => false);
+  const [crtOverride, setCrtOverride] = useState<boolean | null>(null);
+  const crtEnabled = crtOverride ?? defaultCrt;
   const [engineInstance, setEngineInstance] = useState<Engine | null>(null);
 
   const devClicksRef = useRef(0);
@@ -29,12 +36,25 @@ export default function Home() {
   const handleEngineInit = useCallback((engine: Engine | null) => {
     engineRef.current = engine;
     setEngineInstance(engine);
+    if (engine) {
+      engine.setQualityMode(useGameStore.getState().qualityMode);
+    }
   }, []);
 
   const isGameOver = useGameStore((s) => s.isGameOver);
   const isUpgradeMenuOpen = useGameStore((s) => s.isUpgradeMenuOpen);
   const isPaused = useGameStore((s) => s.isPaused);
+  const qualityMode = useGameStore((s) => s.qualityMode);
+  const setQualityMode = useGameStore((s) => s.setQualityMode);
   const resetStore = useGameStore((s) => s.reset);
+
+  const handleChangeQuality = useCallback(
+    (mode: QualityMode) => {
+      setQualityMode(mode);
+      engineRef.current?.setQualityMode(mode);
+    },
+    [setQualityMode]
+  );
 
   const startGame = useCallback(
     (difficulty: 'easy' | 'medium' | 'hard', devCfg?: DevConfig | null) => {
@@ -106,12 +126,13 @@ export default function Home() {
 
   return (
     <main
-      className="relative w-screen h-screen overflow-hidden bg-[#0b0e14] touch-none select-none overscroll-none"
+      className="relative w-[100dvw] h-[100dvh] overflow-hidden bg-[#0b0e14] touch-none select-none overscroll-none"
       onTouchMove={(e) => e.preventDefault()}
     >
       {gameState === 'start' && (
         <>
           <StartScreen
+            initialDifficulty={diffMode}
             onStart={(diff) => startGame(diff)}
             onTitleClick={handleTitleClick}
             disableHotkeys={showDevMenu}
@@ -159,7 +180,9 @@ export default function Home() {
               onResume={handleResume}
               onQuit={handleQuit}
               crtEnabled={crtEnabled}
-              onToggleCrt={() => setCrtEnabled((v) => !v)}
+              onToggleCrt={() => setCrtOverride((v) => !(v ?? defaultCrt))}
+              qualityMode={qualityMode}
+              onChangeQuality={handleChangeQuality}
             />
           )}
         </>
