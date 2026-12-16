@@ -15,5 +15,5 @@ export const BulletSize: Upgrade = {
     evoDesc: 'EVOLUTION: +2 Bullet Size.',
     evoApply: (p: IPlayer) => p.bulletSize += 2,
     getCurrentStat: (c) => `+${c + Math.floor(c / 5)} Size`,
-    isMaxed: (p: IPlayer) => BulletSize.count >= BulletSize.maxLevel
+    isMaxed: () => BulletSize.count >= BulletSize.maxLevel
 };

@@ -15,5 +15,5 @@ export const Regen: Upgrade = {
     evoDesc: 'EVOLUTION: +5 Regeneration/sec.',
     evoApply: (p: IPlayer) => p.regen += 5,
     getCurrentStat: (c) => `+${c * 5} HP/s`,
-    isMaxed: (p: IPlayer) => Regen.count >= Regen.maxLevel
+    isMaxed: () => Regen.count >= Regen.maxLevel
 };

@@ -22,5 +22,5 @@ export const Haste: Upgrade = {
         recalculatePlayerStats(p);
     },
     getCurrentStat: (c) => `+${Math.round((c + Math.floor(c / 5)) * 30)}% Speed`,
-    isMaxed: (p: IPlayer) => Haste.count >= Haste.maxLevel
+    isMaxed: () => Haste.count >= Haste.maxLevel
 };

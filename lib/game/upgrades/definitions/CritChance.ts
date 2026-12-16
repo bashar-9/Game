@@ -15,5 +15,5 @@ export const CritChance: Upgrade = {
     evoDesc: 'MAX LEVEL: +25% Crit Chance.',
     evoApply: (p: IPlayer) => p.critChance = Math.min(1.0, p.critChance + 0.25),
     getCurrentStat: (c) => `+${Math.round(c * 25)}% Chance`,
-    isMaxed: (p: IPlayer) => CritChance.count >= CritChance.maxLevel
+    isMaxed: () => CritChance.count >= CritChance.maxLevel
 };

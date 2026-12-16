@@ -16,5 +16,5 @@ export const Repulsion: Upgrade = {
     evoDesc: 'EVOLUTION: Massive Radius & Double damage.',
     evoApply: (p: IPlayer) => { p.repulsionLevel += 5; },
     getCurrentStat: (c) => `Level ${c + (Math.floor(c / 5) * 4)}`,
-    isMaxed: (p: IPlayer) => Repulsion.count >= Repulsion.maxLevel
+    isMaxed: () => Repulsion.count >= Repulsion.maxLevel
 };

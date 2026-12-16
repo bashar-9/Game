@@ -1,212 +1,259 @@
-import { Player } from '../../Player';
-import { createNeonSprite, CACHED_SPRITES } from '../../AssetCache';
 import { BASE_STATS, CONFIG, POWERUP_DURATIONS } from '../../../config';
+import { SpriteKey } from '../../../sprites/manifest';
+import { spriteManager } from '../../AssetCache';
+import { Player, PowerupType } from '../../Player';
+
+const POWERUP_KEYS: readonly PowerupType[] = ['double_stats', 'invulnerability', 'magnet'];
+const POWERUP_COLORS: Record<PowerupType, string> = {
+    double_stats: '#ff2a6d',
+    invulnerability: '#ffb703',
+    magnet: '#00f5d4',
+};
+
+function lerpAngle(prev: number, curr: number, alpha: number): number {
+    let diff = curr - prev;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    return prev + diff * alpha;
+}
 
 export class PlayerRenderer {
-    static CACHE_SIZE = 80;
-    static CACHE_HALF = 40;
+    static draw(
+        ctx: CanvasRenderingContext2D,
+        player: Player,
+        frames: number,
+        alpha: number = 1,
+        dpr?: number,
+        camX?: number,
+        camY?: number
+    ): void {
+        const px = player.prevX + (player.x - player.prevX) * alpha;
+        const py = player.prevY + (player.y - player.prevY) * alpha;
+        const prot = lerpAngle(player.prevRotation, player.rotation, alpha);
+        const shipSize = player.radius < 10 ? 24 : 32;
+        const halfShip = shipSize * 0.5;
+        const hasTransformArgs = dpr !== undefined && camX !== undefined && camY !== undefined;
 
-    static getSprite(player: Player): HTMLCanvasElement {
-        const key = 'player_ship';
-        if (CACHED_SPRITES[key]) return CACHED_SPRITES[key];
-
-        const size = PlayerRenderer.CACHE_SIZE;
-        const half = PlayerRenderer.CACHE_HALF;
-
-        CACHED_SPRITES[key] = createNeonSprite(size, size, (ctx, w, h) => {
-            ctx.translate(half, half);
-
-            ctx.shadowBlur = 15;
-            ctx.shadowColor = player.color;
-
-            // Draw Fighter Jet Shape
-            const r = player.radius * 1.5;
-            ctx.beginPath();
-            ctx.moveTo(r, 0);
-            ctx.lineTo(-r * 0.6, r * 0.8);
-            ctx.lineTo(-r * 0.3, 0);
-            ctx.lineTo(-r * 0.6, -r * 0.8);
-            ctx.closePath();
-
-            ctx.fillStyle = '#001a1a';
-            ctx.fill();
-
-            ctx.lineWidth = 2;
-            ctx.strokeStyle = player.color;
-            ctx.stroke();
-
-            // Engine Glow
-            ctx.shadowBlur = 25;
-            ctx.shadowColor = '#00ffff';
-            ctx.fillStyle = '#ccffff';
-            ctx.beginPath();
-            ctx.arc(-r * 0.4, 0, r * 0.15, 0, Math.PI * 2);
-            ctx.fill();
-        });
-
-        return CACHED_SPRITES[key];
-    }
-
-    static getIonOrbSprite(size: number): HTMLCanvasElement {
-        // Cache by size to handle growing orbs (bucket by integer size)
-        const intSize = Math.floor(size);
-        const key = `ion_orb_${intSize}`;
-        if (CACHED_SPRITES[key]) return CACHED_SPRITES[key];
-
-        const canvasSize = intSize * 4; // Allowance for glow
-        const half = canvasSize / 2;
-
-        CACHED_SPRITES[key] = createNeonSprite(canvasSize, canvasSize, (ctx, w, h) => {
-            ctx.translate(half, half);
-
-            // Core
-            ctx.beginPath();
-            ctx.arc(0, 0, intSize, 0, Math.PI * 2);
-            ctx.fillStyle = '#ffffff';
-            ctx.shadowBlur = 10;
-            ctx.shadowColor = '#00ccff';
-            ctx.fill();
-
-            // Outer Ring
-            ctx.beginPath();
-            ctx.arc(0, 0, intSize * 0.7, 0, Math.PI * 2);
-            ctx.lineWidth = 2;
-            ctx.strokeStyle = '#00ffff';
-            ctx.stroke();
-
-            // Aura
-            ctx.beginPath();
-            ctx.arc(0, 0, intSize * 1.5, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(0, 204, 255, 0.2)';
-            ctx.fill();
-        });
-
-        return CACHED_SPRITES[key];
-    }
-
-    static draw(ctx: CanvasRenderingContext2D, player: Player, frameCount: number) {
-        // Invulnerability Shield Visual
-        if (player.powerups['invulnerability'] > 0) {
-            const shieldRadius = player.radius * 4.5;
-            const pulseScale = 1 + Math.sin(frameCount * 0.15) * 0.1;
-            const effectiveRadius = shieldRadius * pulseScale;
-
-            // Outer glow
-            ctx.beginPath();
-            ctx.arc(player.x, player.y, effectiveRadius + 10, 0, Math.PI * 2);
-            const outerAlpha = 0.15 + Math.sin(frameCount * 0.1) * 0.05;
-            ctx.fillStyle = `rgba(255, 255, 0, ${outerAlpha})`;
-            ctx.fill();
-
-            // Main shield ring
-            ctx.beginPath();
-            ctx.arc(player.x, player.y, effectiveRadius, 0, Math.PI * 2);
-            ctx.lineWidth = 3;
-            const ringAlpha = 0.6 + Math.sin(frameCount * 0.2) * 0.2;
-            ctx.strokeStyle = `rgba(255, 255, 100, ${ringAlpha})`;
-            ctx.shadowBlur = 20;
-            ctx.shadowColor = '#ffff00';
-            ctx.stroke();
-
-            // Inner shimmer
-            ctx.beginPath();
-            ctx.arc(player.x, player.y, effectiveRadius * 0.85, 0, Math.PI * 2);
-            ctx.lineWidth = 1;
-            ctx.strokeStyle = `rgba(255, 255, 200, ${ringAlpha * 0.5})`;
-            ctx.stroke();
-
-            ctx.shadowBlur = 0;
-        }
-
-        // Repulsion Visual (Dynamic, keep drawing it)
+        // 1. Repulsion Field (crisp pixel ring, zero shadowBlur)
         if (player.repulsionLevel > 0) {
             const stats = BASE_STATS.player;
-            const levelCapArea = Math.min(player.repulsionLevel, 8); // Buffed: Match logic in applyRepulsionField
+            const levelCapArea = Math.min(player.repulsionLevel, 8);
             const radiusGrowth = levelCapArea * 20;
-            const baseRange = CONFIG.IS_MOBILE ? stats.repulsionBaseRangeMobile : stats.repulsionBaseRange;
-            const range = baseRange + radiusGrowth;
+            const sizeBonus = (player.bulletSize || 0) * 4;
+            const baseRange = CONFIG.IS_MOBILE
+                ? stats.repulsionBaseRangeMobile
+                : stats.repulsionBaseRange;
+            const range = baseRange + radiusGrowth + sizeBonus;
 
+            const pulse = 0.08 + Math.sin(frames * 0.1) * 0.03;
+            ctx.fillStyle = '#00f5d4';
+            ctx.globalAlpha = pulse;
             ctx.beginPath();
-            ctx.arc(player.x, player.y, range, 0, Math.PI * 2);
-            const alpha = 0.1 + (Math.sin(frameCount * 0.1) * 0.05);
-            ctx.fillStyle = `rgba(0, 255, 204, ${alpha})`;
+            ctx.arc(px, py, range, 0, Math.PI * 2);
             ctx.fill();
+
+            ctx.globalAlpha = 0.35;
+            ctx.strokeStyle = '#00f5d4';
             ctx.lineWidth = 1;
-            ctx.strokeStyle = `rgba(0, 255, 204, ${alpha + 0.2})`;
             ctx.stroke();
+
+            // Rotating pixel ring pips
+            ctx.globalAlpha = 0.85;
+            ctx.fillStyle = '#00f5d4';
+            const pipCount = 24;
+            const rotOffset = frames * 0.025;
+            for (let i = 0; i < pipCount; i++) {
+                const a = rotOffset + (i * Math.PI * 2) / pipCount;
+                const rx = Math.round(px + Math.cos(a) * range) - 1;
+                const ry = Math.round(py + Math.sin(a) * range) - 1;
+                ctx.fillRect(rx, ry, 3, 3);
+            }
+            ctx.globalAlpha = 1.0;
         }
 
-        // Ion Orbs Visual
+        // 2. Invulnerability Shield (crisp pixel ring + orbiting nodes, zero shadowBlur)
+        if (player.powerups.invulnerability > 0) {
+            const shieldRadius = player.radius * 4.5;
+            const pulse = 1 + Math.sin(frames * 0.15) * 0.08;
+            const effectiveRadius = shieldRadius * pulse;
+
+            ctx.fillStyle = '#ffb703';
+            ctx.globalAlpha = 0.09 + Math.sin(frames * 0.12) * 0.03;
+            ctx.beginPath();
+            ctx.arc(px, py, effectiveRadius, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.globalAlpha = 0.78;
+            ctx.strokeStyle = '#ffee00';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            const nodeCount = 12;
+            const spin = frames * 0.08;
+            for (let i = 0; i < nodeCount; i++) {
+                const a = spin + (i * Math.PI * 2) / nodeCount;
+                const nx = Math.round(px + Math.cos(a) * effectiveRadius) - 2;
+                const ny = Math.round(py + Math.sin(a) * effectiveRadius) - 2;
+                ctx.fillStyle = i % 2 === 0 ? '#ffffff' : '#ffb703';
+                ctx.fillRect(nx, ny, 4, 4);
+            }
+            ctx.globalAlpha = 1.0;
+        }
+
+        // 3. Speed Boost Aura
+        if (player.speedBoostTimer > 0) {
+            const boostRadius = player.radius + 10 + (frames % 6);
+            ctx.fillStyle = '#70e000';
+            ctx.globalAlpha = 0.7;
+            for (let i = 0; i < 6; i++) {
+                const a = frames * 0.16 + (i * Math.PI) / 3;
+                const bx = Math.round(px + Math.cos(a) * boostRadius) - 1;
+                const by = Math.round(py + Math.sin(a) * boostRadius) - 1;
+                ctx.fillRect(bx, by, 3, 3);
+            }
+            ctx.globalAlpha = 1.0;
+        }
+
+        // 4. Phase Dash Afterimages
+        const trail = player.dashTrail;
+        if (trail && trail.length > 0) {
+            const ghostSprite = spriteManager.get('player');
+            for (let i = 0; i < trail.length; i++) {
+                const ghost = trail[i];
+                if (ghost.alpha <= 0.02) continue;
+                ctx.globalAlpha = ghost.alpha * 0.55;
+                if (hasTransformArgs) {
+                    const cos = Math.cos(ghost.rotation);
+                    const sin = Math.sin(ghost.rotation);
+                    ctx.setTransform(
+                        dpr * cos,
+                        dpr * sin,
+                        -dpr * sin,
+                        dpr * cos,
+                        dpr * (ghost.x - camX),
+                        dpr * (ghost.y - camY)
+                    );
+                    ctx.drawImage(ghostSprite, -halfShip, -halfShip, shipSize, shipSize);
+                } else {
+                    ctx.save();
+                    ctx.translate(ghost.x, ghost.y);
+                    ctx.rotate(ghost.rotation);
+                    ctx.drawImage(ghostSprite, -halfShip, -halfShip, shipSize, shipSize);
+                    ctx.restore();
+                }
+            }
+            if (hasTransformArgs) {
+                ctx.setTransform(dpr, 0, 0, dpr, -camX * dpr, -camY * dpr);
+            }
+            ctx.globalAlpha = 1.0;
+        }
+
+        // 5. Ion Orbs
         if (player.ionOrbsLevel && player.ionOrbsLevel > 0) {
-            const count = 1 + (player.ionOrbsLevel || 0) + (player.projectileCount - 1); // Fixed: Match update logic (Base 1)
-
-            const orbSize = 12 + (player.bulletSize * 1.5);
-            const orbitRadius = player.radius + 100 + (orbSize * 3);
-
-            const sprite = PlayerRenderer.getIonOrbSprite(orbSize);
-            const halfSprite = orbSize * 2; // Sprite is roughly 4x radius in cache logic, so half is 2x radius
-
-            // Check if weaponManager exists (it should, but renderer might access incomplete player during init?)
+            const count = 1 + player.ionOrbsLevel + (player.projectileCount - 1);
+            const orbRadius = 12 + player.bulletSize * 1.5;
+            const orbitRadius = player.radius + 100 + orbRadius * 3;
+            const orbSprite = spriteManager.get('ion_orb');
+            const orbDrawSize = Math.max(20, Math.round(orbRadius * 1.6));
+            const halfOrb = orbDrawSize * 0.5;
             const angleBase = player.weaponManager ? player.weaponManager.ionOrbs.angle : 0;
 
             for (let i = 0; i < count; i++) {
-                const angle = angleBase + (i * (Math.PI * 2 / count));
-                const ox = player.x + Math.cos(angle) * orbitRadius;
-                const oy = player.y + Math.sin(angle) * orbitRadius;
+                const angle = angleBase + (i * Math.PI * 2) / count;
+                const ox = px + Math.cos(angle) * orbitRadius;
+                const oy = py + Math.sin(angle) * orbitRadius;
+                const orbRot = angle + Math.PI / 2;
 
-                // Trail effect?
-                ctx.save();
-                ctx.translate(ox, oy);
-                // Rotate sprite to face direction of travel? (Tangent)
-                ctx.rotate(angle + Math.PI / 2);
-                ctx.drawImage(sprite, -halfSprite, -halfSprite);
-                ctx.restore();
+                if (hasTransformArgs) {
+                    const cos = Math.cos(orbRot);
+                    const sin = Math.sin(orbRot);
+                    ctx.setTransform(
+                        dpr * cos,
+                        dpr * sin,
+                        -dpr * sin,
+                        dpr * cos,
+                        dpr * (ox - camX),
+                        dpr * (oy - camY)
+                    );
+                    ctx.drawImage(orbSprite, -halfOrb, -halfOrb, orbDrawSize, orbDrawSize);
+                } else {
+                    ctx.save();
+                    ctx.translate(ox, oy);
+                    ctx.rotate(orbRot);
+                    ctx.drawImage(orbSprite, -halfOrb, -halfOrb, orbDrawSize, orbDrawSize);
+                    ctx.restore();
+                }
+            }
+
+            if (hasTransformArgs) {
+                ctx.setTransform(dpr, 0, 0, dpr, -camX * dpr, -camY * dpr);
             }
         }
 
-        ctx.save();
-        ctx.translate(player.x, player.y);
-        ctx.rotate(player.rotation);
+        // 6. Player Ship Sprite (player vs player_thrust)
+        const moveDistSq =
+            (player.x - player.prevX) * (player.x - player.prevX) +
+            (player.y - player.prevY) * (player.y - player.prevY);
+        const isMoving = moveDistSq > 0.04;
+        const thrustActive =
+            player.dashActiveTimer > 0 ||
+            player.speedBoostTimer > 0 ||
+            (isMoving && Math.floor(frames / 3) % 2 === 0);
+        const spriteKey: SpriteKey = thrustActive ? 'player_thrust' : 'player';
+        const shipSprite = spriteManager.get(spriteKey);
 
-        // Flash if invincible
-        if (player.invincibilityTimer > 0 && Math.floor(frameCount / 4) % 2 === 0) {
-            ctx.globalAlpha = 0.5;
+        if (player.invincibilityTimer > 0 && Math.floor(frames / 4) % 2 === 0) {
+            ctx.globalAlpha = 0.45;
         }
 
-        const sprite = PlayerRenderer.getSprite(player);
-        ctx.drawImage(sprite, -PlayerRenderer.CACHE_HALF, -PlayerRenderer.CACHE_HALF);
+        if (hasTransformArgs) {
+            const cos = Math.cos(prot);
+            const sin = Math.sin(prot);
+            ctx.setTransform(
+                dpr * cos,
+                dpr * sin,
+                -dpr * sin,
+                dpr * cos,
+                dpr * (px - camX),
+                dpr * (py - camY)
+            );
+            ctx.drawImage(shipSprite, -halfShip, -halfShip, shipSize, shipSize);
+            ctx.setTransform(dpr, 0, 0, dpr, -camX * dpr, -camY * dpr);
+        } else {
+            ctx.save();
+            ctx.translate(px, py);
+            ctx.rotate(prot);
+            ctx.drawImage(shipSprite, -halfShip, -halfShip, shipSize, shipSize);
+            ctx.restore();
+        }
+        ctx.globalAlpha = 1.0;
 
-        ctx.restore();
-
-        // Draw Powerup Indicators (Bars)
+        // 7. Crisp Pixel Powerup Timer Bars above Player
         let barYOffset = 0;
         const barWidth = 40;
         const barHeight = 4;
+        const barX = Math.round(px - barWidth * 0.5);
 
-        (Object.keys(player.powerups) as Array<keyof typeof player.powerups>).forEach(key => {
+        for (let i = 0; i < POWERUP_KEYS.length; i++) {
+            const key = POWERUP_KEYS[i];
             const timeLeft = player.powerups[key];
-            if (timeLeft > 0) {
-                const maxTime = player.activeMaxDurations[key] || POWERUP_DURATIONS[key] || 1;
-                const pct = Math.max(0, timeLeft / maxTime);
+            if (timeLeft <= 0) continue;
 
-                const color = key === 'double_stats' ? '#ff0000' :
-                    key === 'invulnerability' ? '#ffff00' : '#0000ff';
+            const maxTime = player.activeMaxDurations[key] || POWERUP_DURATIONS[key] || 1;
+            const pct = Math.max(0, Math.min(1, timeLeft / maxTime));
+            const barY = Math.round(py - player.radius - 18 - barYOffset);
+            const fillWidth = Math.max(1, Math.round(barWidth * pct));
 
-                // Bar Background
-                ctx.fillStyle = 'rgba(0,0,0,0.5)';
-                ctx.fillRect(player.x - barWidth / 2, player.y - player.radius - 15 - barYOffset, barWidth, barHeight);
+            ctx.fillStyle = '#05070e';
+            ctx.fillRect(barX - 1, barY - 1, barWidth + 2, barHeight + 2);
 
-                // Bar Progress
-                ctx.fillStyle = color;
-                ctx.fillRect(player.x - barWidth / 2, player.y - player.radius - 15 - barYOffset, barWidth * pct, barHeight);
+            ctx.fillStyle = '#141a26';
+            ctx.fillRect(barX, barY, barWidth, barHeight);
 
-                // Border
-                ctx.strokeStyle = '#ffffff';
-                ctx.lineWidth = 1;
-                ctx.strokeRect(player.x - barWidth / 2, player.y - player.radius - 15 - barYOffset, barWidth, barHeight);
+            ctx.fillStyle = POWERUP_COLORS[key];
+            ctx.fillRect(barX, barY, fillWidth, barHeight);
 
-                barYOffset += 6;
-            }
-        });
+            barYOffset += 6;
+        }
     }
 }

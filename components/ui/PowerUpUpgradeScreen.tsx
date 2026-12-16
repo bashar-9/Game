@@ -1,254 +1,262 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { X, Zap, Skull } from 'lucide-react';
 import { GameIcon } from './GameIcons';
-import { usePowerUpProgressionStore } from '@/store/PowerUpProgressionStore';
-import { POWERUP_INFO, MAX_POWERUP_LEVEL, POWERUP_DURATION_PER_LEVEL, BASE_POWERUP_DURATIONS } from '@/lib/config';
+import { usePowerUpProgressionStore, PowerupType } from '@/store/PowerUpProgressionStore';
+import {
+  POWERUP_INFO,
+  MAX_POWERUP_LEVEL,
+  POWERUP_DURATION_PER_LEVEL,
+  BASE_POWERUP_DURATIONS,
+  KILLS_PER_POINT,
+} from '@/lib/config';
 import { soundManager } from '@/lib/game/SoundManager';
-import { PowerupType } from '@/store/PowerUpProgressionStore';
+import { cn } from '@/lib/utils';
 
 interface PowerUpUpgradeScreenProps {
-    onClose: () => void;
+  onClose: () => void;
 }
 
 export default function PowerUpUpgradeScreen({ onClose }: PowerUpUpgradeScreenProps) {
-    const {
-        powerUpLevels,
-        getAvailablePoints,
-        getPowerUpCost,
-        upgradePowerUp,
-        totalLifetimeKills,
-        spentPoints
-    } = usePowerUpProgressionStore();
+  const powerUpLevels = usePowerUpProgressionStore((s) => s.powerUpLevels);
+  const getPowerUpCost = usePowerUpProgressionStore((s) => s.getPowerUpCost);
+  const upgradePowerUp = usePowerUpProgressionStore((s) => s.upgradePowerUp);
+  const totalLifetimeKills = usePowerUpProgressionStore((s) => s.totalLifetimeKills);
+  const spentPoints = usePowerUpProgressionStore((s) => s.spentPoints);
 
-    const [points, setPoints] = useState(getAvailablePoints());
-    const [flashMessage, setFlashMessage] = useState<string | null>(null);
+  const points = Math.max(
+    0,
+    Math.floor(totalLifetimeKills / KILLS_PER_POINT) - spentPoints
+  );
 
-    useEffect(() => {
-        setPoints(getAvailablePoints());
-    }, [getAvailablePoints, spentPoints, totalLifetimeKills]);
+  const [flashMessage, setFlashMessage] = useState<string | null>(null);
+  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    const handleUpgrade = (id: PowerupType) => {
-        const success = upgradePowerUp(id);
-        if (success) {
-            soundManager.play('evolution', 'sfx', 0.8);
-            setPoints(getAvailablePoints());
-            setFlashMessage(`⚡ ${POWERUP_INFO[id].name.toUpperCase()} ENHANCED!`);
-            setTimeout(() => setFlashMessage(null), 2000);
-        } else {
-            soundManager.play('explosion', 'sfx', 0.5);
-        }
+  useEffect(() => {
+    return () => {
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
     };
+  }, []);
 
-    return (
-        <div className="fixed inset-0 flex items-center justify-center bg-gradient-to-br from-black/95 via-purple-950/80 to-black/95 backdrop-blur-xl z-[200] animate-in fade-in duration-300 p-2 sm:p-4">
-            {/* Intense ambient glow effects */}
-            <div className="absolute inset-0 overflow-hidden pointer-events-none">
-                <div className="absolute top-1/4 left-1/4 w-[600px] h-[600px] bg-[#ff0055]/20 rounded-full blur-[150px] animate-pulse" />
-                <div className="absolute bottom-1/4 right-1/4 w-[500px] h-[500px] bg-[#00ffcc]/20 rounded-full blur-[120px]" />
-                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[700px] bg-[#ffee00]/10 rounded-full blur-[180px]" />
-                <div className="absolute bottom-0 left-0 w-full h-32 bg-gradient-to-t from-[#ff0055]/10 to-transparent" />
+  const handleUpgrade = (id: PowerupType) => {
+    const success = upgradePowerUp(id);
+    if (success) {
+      soundManager.play('evolution', 'sfx', 0.8);
+      setFlashMessage(`${POWERUP_INFO[id].name.toUpperCase()} ENHANCED`);
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+      flashTimerRef.current = setTimeout(() => setFlashMessage(null), 2000);
+    } else {
+      soundManager.play('explosion', 'sfx', 0.4);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-[#0b0e14]/94 p-3 sm:p-5">
+      <div className="pixel-panel w-full max-w-md sm:max-w-2xl lg:max-w-4xl max-h-[94vh] overflow-y-auto custom-scrollbar p-4 sm:p-6 bg-[#0f141e]">
+        {/* Header */}
+        <div className="mb-4 sm:mb-6 text-center border-b-2 border-[#1e293b] pb-4">
+          <h2 className="font-pixel text-lg sm:text-2xl md:text-3xl text-[#ffb703] pixel-title-shadow tracking-wide">
+            FIRMWARE MODS
+          </h2>
+          <p className="text-slate-400 text-[10px] sm:text-xs mt-2 tracking-[0.2em] uppercase font-bold">
+            PERMANENT HARDWARE ENHANCEMENTS
+          </p>
+
+          <div className="flex justify-center items-center gap-3 mt-3">
+            <div className="pixel-panel-sm px-3 py-1 bg-[#0b0e14] border-[#334155] text-xs font-mono flex items-center gap-1.5">
+              <Skull className="w-3.5 h-3.5 text-[#ff2a6d]" />
+              <span className="text-white font-bold tabular-nums">
+                {totalLifetimeKills.toLocaleString()}
+              </span>
+              <span className="text-slate-400">KILLS</span>
             </div>
 
-            {/* Card Container with rounded corners */}
-            <div className="w-full max-w-md sm:max-w-xl lg:max-w-4xl max-h-[95vh] overflow-y-auto bg-gradient-to-br from-white/[0.08] to-white/[0.02] backdrop-blur-md border border-white/10 rounded-2xl p-3 sm:p-4 lg:p-6 relative z-10 shadow-2xl">
-                {/* Header - compact on mobile */}
-                <div className="mb-2 sm:mb-4 lg:mb-6 text-center">
-                    <h2 className="text-xl sm:text-3xl lg:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-[#ff0055] via-[#ffee00] to-[#ff0055] tracking-tighter">
-                        POWER UPGRADES
-                    </h2>
-                    <p className="text-white/40 text-[10px] sm:text-xs mt-0.5 tracking-widest uppercase hidden sm:block">Permanent Enhancement Modules</p>
+            <div className="pixel-panel-sm px-3 py-1 bg-[#0b0e14] border-[#ffb703] text-xs font-mono flex items-center gap-1.5">
+              <Zap className="w-3.5 h-3.5 text-[#ffb703]" />
+              <span className="text-[#ffb703] font-bold tabular-nums">{points}</span>
+              <span className="text-slate-300">PTS</span>
+            </div>
+          </div>
+        </div>
 
-                    {/* Stats Bar - compact */}
-                    <div className="flex justify-center items-center gap-2 sm:gap-4 mt-2">
-                        <div className="text-white/70 text-xs sm:text-sm font-mono bg-white/5 px-2 sm:px-4 py-1 rounded-full border border-white/10 flex items-center gap-1">
-                            <Skull className="w-3 h-3 text-[#ff0055]" />
-                            <span className="text-white font-bold">{totalLifetimeKills.toLocaleString()}</span>
-                        </div>
-                        <div className="text-white/70 text-xs sm:text-sm font-mono bg-[#ffee00]/10 px-2 sm:px-4 py-1 rounded-full border border-[#ffee00]/30">
-                            ⚡ <span className="text-[#ffee00] font-bold">{points}</span> pts
-                        </div>
-                    </div>
+        {/* Flash Message */}
+        {flashMessage && (
+          <div className="mb-4 p-2.5 bg-[#0a1b19] border-2 border-[#00f5d4] text-[#00f5d4] font-pixel text-[10px] sm:text-xs text-center">
+            {flashMessage}
+          </div>
+        )}
+
+        {/* Cards Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {(Object.keys(POWERUP_INFO) as PowerupType[]).map((key) => {
+            const info = POWERUP_INFO[key];
+            const level = powerUpLevels[key];
+            const cost = getPowerUpCost(key);
+            const isMaxed = level >= MAX_POWERUP_LEVEL;
+            const canAfford = !isMaxed && points >= cost;
+
+            const isDropRate = key === 'drop_rate';
+            const currentDuration = isDropRate
+              ? 0
+              : Math.round(
+                  (BASE_POWERUP_DURATIONS[key] +
+                    (level - 1) * POWERUP_DURATION_PER_LEVEL) /
+                    60
+                );
+            const nextDuration = isDropRate
+              ? 0
+              : Math.round(
+                  (BASE_POWERUP_DURATIONS[key] + level * POWERUP_DURATION_PER_LEVEL) /
+                    60
+                );
+            const currentDropBonus = (level - 1) * 10;
+            const nextDropBonus = level * 10;
+
+            return (
+              <button
+                key={key}
+                id={`btn-firmware-${key}`}
+                type="button"
+                disabled={!canAfford}
+                aria-label={`Upgrade ${info.name} level ${level}`}
+                onClick={() => canAfford && handleUpgrade(key)}
+                className={cn(
+                  'pixel-panel-sm p-3.5 sm:p-4 flex flex-col items-center text-center gap-2.5 w-full transition-transform duration-100',
+                  isMaxed
+                    ? 'border-[#ffb703] bg-[#1a1508]'
+                    : canAfford
+                      ? 'border-[#00f5d4] bg-[#121722] hover:-translate-y-0.5 cursor-pointer'
+                      : 'border-[#334155] bg-[#0b0e14] opacity-75 cursor-not-allowed'
+                )}
+              >
+                {/* Icon */}
+                <div
+                  className={cn(
+                    'w-14 h-14 bg-[#0b0e14] border-2 flex items-center justify-center p-2',
+                    isMaxed
+                      ? 'border-[#ffb703]'
+                      : canAfford
+                        ? 'border-[#00f5d4]'
+                        : 'border-[#334155]'
+                  )}
+                >
+                  <GameIcon id={info.icon} size={undefined} className="w-full h-full" />
                 </div>
 
-                {/* Flash Message */}
-                {flashMessage && (
-                    <div className="mb-2 p-2 bg-[#00ffcc]/20 border border-[#00ffcc]/50 text-[#00ffcc] font-bold text-center rounded-lg text-xs">
-                        {flashMessage}
-                    </div>
+                {/* Title */}
+                <h3
+                  className={cn(
+                    'font-pixel text-xs leading-snug',
+                    isMaxed
+                      ? 'text-[#ffb703]'
+                      : canAfford
+                        ? 'text-white'
+                        : 'text-slate-300'
+                  )}
+                >
+                  {info.name.toUpperCase()}
+                </h3>
+
+                {/* Level & Description */}
+                <div className="flex flex-wrap items-center justify-center gap-1.5">
+                  <span
+                    className={cn(
+                      'px-2 py-0.5 text-[10px] font-bold uppercase',
+                      isMaxed
+                        ? 'bg-[#ffb703] text-[#0b0e14]'
+                        : 'bg-[#0b0e14] border border-[#334155] text-slate-200'
+                    )}
+                  >
+                    {isMaxed ? '★ MAX ★' : `LVL ${level} → ${level + 1}`}
+                  </span>
+                  <span className="px-2 py-0.5 text-[10px] font-bold bg-[#0b0e14] border border-[#334155] text-[#00f5d4]">
+                    {info.description}
+                  </span>
+                </div>
+
+                {/* Duration / Bonus */}
+                {isDropRate ? (
+                  <div className="flex items-center gap-1.5 text-xs font-mono">
+                    <span className="text-slate-400">Bonus:</span>
+                    <span className="text-white font-bold">+{currentDropBonus}%</span>
+                    {!isMaxed && (
+                      <>
+                        <span className="text-slate-500">→</span>
+                        <span className="text-[#00f5d4] font-bold">+{nextDropBonus}%</span>
+                      </>
+                    )}
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1.5 text-xs font-mono">
+                    <span className="text-slate-400">Duration:</span>
+                    <span className="text-white font-bold">{currentDuration}s</span>
+                    {!isMaxed && (
+                      <>
+                        <span className="text-slate-500">→</span>
+                        <span className="text-[#00f5d4] font-bold">{nextDuration}s</span>
+                      </>
+                    )}
+                  </div>
                 )}
 
-                {/* Cards Grid - consistent 2x2 */}
-                <div className="grid grid-cols-2 gap-2 sm:gap-3">
-                    {(Object.keys(POWERUP_INFO) as PowerupType[]).map((key, index) => {
-                        const info = POWERUP_INFO[key];
-                        const level = powerUpLevels[key];
-                        const cost = getPowerUpCost(key);
-                        const isMaxed = level >= MAX_POWERUP_LEVEL;
-                        const canAfford = !isMaxed && points >= cost;
-
-                        // For drop_rate, show percentage instead of duration
-                        const isDropRate = key === 'drop_rate';
-                        const currentDuration = isDropRate ? 0 : Math.round((BASE_POWERUP_DURATIONS[key] + (level - 1) * POWERUP_DURATION_PER_LEVEL) / 60);
-                        const nextDuration = isDropRate ? 0 : Math.round((BASE_POWERUP_DURATIONS[key] + (level) * POWERUP_DURATION_PER_LEVEL) / 60);
-                        const currentDropBonus = (level - 1) * 10; // +10% per level above 1
-                        const nextDropBonus = level * 10;
-
-                        return (
-                            <div
-                                key={key}
-                                className={`
-                                    relative overflow-hidden transition-all duration-300 group
-                                    flex flex-col items-center text-center gap-1 sm:gap-2
-                                    p-2 sm:p-3 lg:p-4 w-full h-full
-                                    ${isMaxed
-                                        ? 'bg-gradient-to-br from-amber-500/20 via-yellow-500/10 to-orange-500/20 border-2 border-[#ffd700] shadow-[0_0_40px_rgba(255,215,0,0.3)] rounded-xl'
-                                        : canAfford
-                                            ? 'bg-gradient-to-br from-white/[0.08] to-white/[0.02] border border-white/20 rounded-xl hover:border-[#00ffcc]/50 hover:shadow-[0_0_30px_rgba(0,255,204,0.2)] cursor-pointer'
-                                            : 'bg-gradient-to-br from-white/[0.04] to-white/[0.01] border border-white/5 rounded-xl opacity-60'
-                                    }
-                                    backdrop-blur-md
-                                `}
-                                style={{
-                                    animation: `slideIn 0.3s ease-out ${index * 0.05}s both`
-                                }}
-                                onClick={() => canAfford && handleUpgrade(key)}
-                            >
-                                {/* Shine effect on hover */}
-                                <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/5 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700 ease-out" />
-
-                                {/* Corner accent */}
-                                <div className={`absolute top-0 right-0 w-20 h-20 ${isMaxed ? 'bg-[#ffd700]/30' : 'bg-[#00ffcc]/10'} blur-3xl`} />
-
-                                {/* Icon */}
-                                <div
-                                    className={`
-                                        text-4xl sm:text-5xl lg:text-7xl group-hover:scale-110 transition-transform duration-300 shrink-0 
-                                        flex justify-center items-center w-12 h-12 sm:w-16 sm:h-16 lg:w-auto lg:h-auto
-                                        ${isMaxed ? 'drop-shadow-[0_0_20px_rgba(255,215,0,0.6)]' : 'drop-shadow-[0_0_15px_rgba(0,255,204,0.4)]'}
-                                    `}
-                                    style={{ filter: isMaxed ? undefined : `drop-shadow(0 0 10px ${info.color})` }}
-                                >
-                                    <GameIcon id={info.icon} size={undefined} className="w-full h-full" />
-                                </div>
-
-                                {/* Content */}
-                                <div className="flex flex-col gap-0.5 sm:gap-1 w-full items-center">
-                                    {/* Name */}
-                                    <h3 className={`
-                                        text-[11px] sm:text-sm lg:text-base font-bold leading-tight
-                                        ${isMaxed ? 'text-[#ffd700]' : 'text-white group-hover:text-[#00ffcc]'}
-                                        transition-colors
-                                    `}>
-                                        {isMaxed ? `★ ${info.name.toUpperCase()}` : info.name.toUpperCase()}
-                                    </h3>
-
-                                    {/* Level Badge & Description - stacked */}
-                                    <div className="flex flex-col items-center gap-1">
-                                        <div className={`
-                                            font-bold text-[10px] tracking-wider uppercase px-2 py-0.5 rounded
-                                            ${isMaxed
-                                                ? 'bg-[#ffd700] text-black'
-                                                : 'bg-white/10 text-white/70'
-                                            }
-                                        `}>
-                                            {isMaxed ? '★ MAX ★' : `LVL ${level}→${level + 1}`}
-                                        </div>
-                                        <div className="text-[10px] font-medium px-2 py-0.5 rounded bg-white/5" style={{ color: info.color }}>
-                                            {info.description}
-                                        </div>
-                                    </div>
-
-                                    {/* Duration Stats OR Drop Rate Stats */}
-                                    {isDropRate ? (
-                                        <div className="flex items-center gap-1.5 text-xs lg:text-sm">
-                                            <span className="text-white/50">Bonus:</span>
-                                            <span className="text-white font-mono font-bold">+{currentDropBonus}%</span>
-                                            {!isMaxed && (
-                                                <>
-                                                    <span className="text-white/30">→</span>
-                                                    <span className="text-[#00ffcc] font-mono font-bold">+{nextDropBonus}%</span>
-                                                </>
-                                            )}
-                                        </div>
-                                    ) : (
-                                        <div className="flex items-center gap-1.5 text-xs lg:text-sm">
-                                            <span className="text-white/50">Duration:</span>
-                                            <span className="text-white font-mono font-bold">{currentDuration}s</span>
-                                            {!isMaxed && (
-                                                <>
-                                                    <span className="text-white/30">→</span>
-                                                    <span className="text-[#00ffcc] font-mono font-bold">{nextDuration}s</span>
-                                                </>
-                                            )}
-                                        </div>
-                                    )}
-
-                                    {/* Upgrade Progress Bar */}
-                                    <div className="w-full mt-1">
-                                        <div className="w-full h-1.5 bg-white/5 rounded-full overflow-hidden">
-                                            <div
-                                                className="h-full rounded-full"
-                                                style={{
-                                                    width: `${(level / MAX_POWERUP_LEVEL) * 100}%`,
-                                                    backgroundColor: isMaxed ? '#ffd700' : info.color
-                                                }}
-                                            />
-                                        </div>
-                                    </div>
-
-                                    {/* Cost / Action Area */}
-                                    {!isMaxed && (
-                                        <div className={`
-                                            mt-1 lg:mt-2 px-3 py-1.5 rounded-lg font-bold text-[10px] lg:text-xs uppercase tracking-wider
-                                            w-full flex items-center justify-center gap-1.5
-                                            ${canAfford
-                                                ? 'bg-[#00ffcc] text-black'
-                                                : 'bg-white/5 text-white/30'
-                                            }
-                                        `}>
-                                            <Zap className="w-3 h-3" />
-                                            {canAfford ? `UPGRADE ${cost}pts` : `${cost}pts`}
-                                        </div>
-                                    )}
-                                    {isMaxed && (
-                                        <div className="mt-2 flex items-center gap-2">
-                                            <div className="w-2 h-2 bg-[#ffd700] rounded-full animate-pulse" />
-                                            <p className="text-xs text-[#ffd700] font-bold tracking-wider uppercase">
-                                                Maximum Output
-                                            </p>
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                        );
-                    })}
-
-
+                {/* Segmented Progress Bar */}
+                <div className="relative w-full h-2 bg-[#0b0e14] border border-[#334155] overflow-hidden">
+                  <div
+                    className={cn(
+                      'h-full',
+                      isMaxed ? 'bg-[#ffb703]' : 'bg-[#00f5d4]'
+                    )}
+                    style={{ width: `${(level / MAX_POWERUP_LEVEL) * 100}%` }}
+                  />
+                  <div className="absolute inset-0 pixel-segments pointer-events-none" />
                 </div>
 
-                {/* Info Banner */}
-                <div className="mt-3 sm:mt-4 p-2 sm:p-3 rounded-lg border border-[#ffee00]/20 bg-[#ffee00]/5 flex gap-2 text-[#ffee00]/70 text-[10px] sm:text-xs">
-                    <span className="text-sm sm:text-lg">💡</span>
-                    <p>
-                        <span className="font-bold text-[#ffee00]">125 Kills = 1 Point.</span> Upgrades are permanent.
-                    </p>
-                </div>
-
-                {/* Close Button */}
-                <div className="pt-3 sm:pt-4 flex justify-center">
-                    <button
-                        onClick={onClose}
-                        className="group flex items-center gap-2 px-4 py-2 rounded-lg border transition-all duration-300 bg-white/5 border-white/20 hover:border-[#ff0055]/50 hover:bg-white/10"
-                    >
-                        <X className="w-4 h-4 text-white/50 group-hover:text-[#ff0055]" />
-                        <span className="text-xs sm:text-sm font-bold uppercase tracking-wider text-white/70 group-hover:text-white">
-                            Close
-                        </span>
-                    </button>
-                </div>
-            </div>
+                {/* Action Tag */}
+                {!isMaxed ? (
+                  <div
+                    className={cn(
+                      'w-full py-1.5 px-3 font-pixel text-[10px] uppercase flex items-center justify-center gap-1.5 border',
+                      canAfford
+                        ? 'bg-[#00f5d4] border-[#00f5d4] text-[#0b0e14]'
+                        : 'bg-[#0b0e14] border-[#334155] text-slate-400'
+                    )}
+                  >
+                    <Zap className="w-3 h-3" />
+                    <span>{canAfford ? `UPGRADE ${cost} PTS` : `NEED ${cost} PTS`}</span>
+                  </div>
+                ) : (
+                  <div className="w-full py-1.5 text-[10px] font-pixel text-[#ffb703] uppercase">
+                    MAXIMUM OUTPUT
+                  </div>
+                )}
+              </button>
+            );
+          })}
         </div>
-    );
+
+        {/* Info Banner */}
+        <div className="mt-4 p-3 border-2 border-[#ffb703]/40 bg-[#1a1508] flex items-center justify-between gap-2 text-xs text-slate-200">
+          <span>
+            <strong className="text-[#ffb703]">{KILLS_PER_POINT} KILLS = 1 PT.</strong>{' '}
+            Firmware upgrades persist across all runs.
+          </span>
+        </div>
+
+        {/* Close Button */}
+        <div className="pt-4 flex justify-center">
+          <button
+            id="btn-close-firmware"
+            type="button"
+            aria-label="Close Firmware Mods"
+            onClick={onClose}
+            className="pixel-btn px-5 py-2.5 bg-[#121722] border-[#ff2a6d] text-[#ff2a6d] hover:bg-[#ff2a6d] hover:text-white flex items-center gap-2 font-pixel text-[10px] uppercase"
+          >
+            <X className="w-4 h-4" />
+            <span>CLOSE</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }

@@ -1,8 +1,16 @@
+// Pure Web Audio 8-Bit Chiptune Sound Manager (zero external audio files)
+
+import { ChiptuneSynth, type SfxName } from './audio/ChiptuneSynth';
+import { ChiptuneMusic } from './audio/ChiptuneMusic';
+
 export type SoundName =
     | 'shoot'
+    | 'crit'
+    | 'hit'
     | 'explosion'
     | 'collect'
     | 'damage'
+    | 'dash'
     | 'game_over'
     | 'background'
     | 'level_up'
@@ -11,251 +19,320 @@ export type SoundName =
     | 'evolution'
     | 'menu_open'
     | 'menu_bgm'
-    | 'powerup'; // Fallback for now
+    | 'powerup'
+    | 'boss_warning'
+    | 'wave_start'
+    | 'boost';
 
 export type AudioCategory = 'master' | 'music' | 'sfx' | 'ui';
 
-interface AudioChannel {
+export interface AudioChannel {
     volume: number;
     muted: boolean;
 }
 
-interface ActiveSound {
-    source: AudioBufferSourceNode;
-    startTime: number;
+interface WindowWithWebkitAudio extends Window {
+    webkitAudioContext?: typeof AudioContext;
+}
+
+function clamp01(value: number): number {
+    return Math.max(0, Math.min(1, value));
 }
 
 class SoundManager {
     private context: AudioContext | null = null;
-    private buffers: Map<SoundName, AudioBuffer> = new Map();
-    private activeSounds: Map<SoundName, ActiveSound[]> = new Map();
-    private channels: Record<AudioCategory, AudioChannel> = {
-        master: { volume: 1.0, muted: false },
-        music: { volume: 0.6, muted: false },
-        sfx: { volume: 0.8, muted: false },
-        ui: { volume: 1.0, muted: false }
-    };
-
+    private compressor: DynamicsCompressorNode | null = null;
     private gainNodes: Record<AudioCategory, GainNode | null> = {
         master: null,
         music: null,
         sfx: null,
-        ui: null
+        ui: null,
     };
 
-    private bgmSource: AudioBufferSourceNode | null = null;
-    private menuBgmSource: AudioBufferSourceNode | null = null;
-
-    private assets: Record<SoundName, string> = {
-        shoot: '/sounds/shoot.mp3',
-        explosion: '/sounds/explosion.mp3',
-        collect: '/sounds/collect.mp3',
-        damage: '/sounds/damage.mp3',
-        game_over: '/sounds/game_over.mp3',
-        background: '/sounds/background.mp3',
-        level_up: '/sounds/level_up.mp3',
-        upgrade_select: '/sounds/upgrade_select.mp3',
-        upgrade_reroll: '/sounds/upgrade_reroll.mp3',
-        evolution: '/sounds/evolution.mp3',
-        menu_open: '/sounds/menu_open.mp3',
-        menu_bgm: '/sounds/menu_bgm.mp3',
-        powerup: '/sounds/collect.mp3', // Fallback
+    private channels: Record<AudioCategory, AudioChannel> = {
+        master: { volume: 1.0, muted: false },
+        music: { volume: 0.6, muted: false },
+        sfx: { volume: 0.8, muted: false },
+        ui: { volume: 1.0, muted: false },
     };
 
-    // Concurrency limits per sound
-    private concurrencyLimits: Partial<Record<SoundName, number>> = {
-        shoot: 5,
-        explosion: 8,
-        collect: 10,
-        damage: 3
-    };
+    private synth: ChiptuneSynth | null = null;
+    private music: ChiptuneMusic | null = null;
+
+    private unlocked = false;
+    private listenersAttached = false;
+    private musicVolumeCustomized = false;
+    private musicDuckMultiplier = 1.0;
+    private bossIntensity = false;
+    private desiredTrack: 'menu' | 'combat' | null = null;
 
     constructor() {
         if (typeof window !== 'undefined') {
-            const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
-            if (AudioContextClass) {
-                this.context = new AudioContextClass();
-                this.setupGainNodes();
-            }
+            this.attachUnlockListeners();
         }
     }
 
-    private setupGainNodes() {
-        if (!this.context) return;
-
-        // Master Gain
-        this.gainNodes.master = this.context.createGain();
-        this.gainNodes.master.connect(this.context.destination);
-
-        // Category Gains
-        (['music', 'sfx', 'ui'] as const).forEach(cat => {
-            const node = this.context!.createGain();
-            node.connect(this.gainNodes.master!);
-            this.gainNodes[cat] = node;
-        });
-
-        this.updateVolumes();
+    private attachUnlockListeners(): void {
+        if (this.listenersAttached || typeof window === 'undefined') return;
+        this.listenersAttached = true;
+        window.addEventListener('pointerdown', this.handleUserUnlock, { passive: true });
+        window.addEventListener('keydown', this.handleUserUnlock, { passive: true });
     }
 
-    public async preload() {
-        if (!this.context) return;
-
-        const loadPromises = Object.entries(this.assets).map(async ([name, url]) => {
-            try {
-                const response = await fetch(url);
-                const arrayBuffer = await response.arrayBuffer();
-                const audioBuffer = await this.context!.decodeAudioData(arrayBuffer);
-                this.buffers.set(name as SoundName, audioBuffer);
-            } catch (error) {
-                console.warn(`[SoundManager] Failed to load sound: ${name}`, error);
-            }
-        });
-
-        await Promise.all(loadPromises);
+    private detachUnlockListeners(): void {
+        if (!this.listenersAttached || typeof window === 'undefined') return;
+        this.listenersAttached = false;
+        window.removeEventListener('pointerdown', this.handleUserUnlock);
+        window.removeEventListener('keydown', this.handleUserUnlock);
     }
 
-    public play(name: SoundName, category: AudioCategory = 'sfx', volumeScale: number = 1.0, loop: boolean = false, pitchVariance: number = 0): AudioBufferSourceNode | undefined {
-        if (!this.context) {
-            console.warn('[SoundManager] Context not initialized');
+    private handleUserUnlock = (): void => {
+        this.unlock();
+    };
+
+    private ensureAudioGraph(): AudioContext | null {
+        if (this.context) return this.context;
+        if (typeof window === 'undefined') return null;
+
+        const win = window as WindowWithWebkitAudio;
+        const AudioContextClass = window.AudioContext ?? win.webkitAudioContext;
+        if (!AudioContextClass) return null;
+
+        const ctx = new AudioContextClass();
+        this.context = ctx;
+
+        // DynamicsCompressorNode between master mix and destination prevents clipping at 120Hz+
+        const compressor = ctx.createDynamicsCompressor();
+        compressor.threshold.value = -14;
+        compressor.knee.value = 12;
+        compressor.ratio.value = 6;
+        compressor.attack.value = 0.003;
+        compressor.release.value = 0.12;
+        compressor.connect(ctx.destination);
+        this.compressor = compressor;
+
+        const masterGain = ctx.createGain();
+        masterGain.connect(compressor);
+        this.gainNodes.master = masterGain;
+
+        const musicGain = ctx.createGain();
+        musicGain.connect(masterGain);
+        this.gainNodes.music = musicGain;
+
+        const sfxGain = ctx.createGain();
+        sfxGain.connect(masterGain);
+        this.gainNodes.sfx = sfxGain;
+
+        const uiGain = ctx.createGain();
+        uiGain.connect(masterGain);
+        this.gainNodes.ui = uiGain;
+
+        this.synth = new ChiptuneSynth(ctx, sfxGain, uiGain);
+        this.music = new ChiptuneMusic(ctx, musicGain, this.synth);
+        this.music.setBossIntensity(this.bossIntensity);
+
+        this.updateVolumes(false);
+
+        if (ctx.state === 'running') {
+            this.unlocked = true;
+            this.detachUnlockListeners();
+        }
+
+        return ctx;
+    }
+
+    public async preload(): Promise<void> {
+        // Synthesis is zero-asset; ensure graph is ready if running in browser
+        if (typeof window !== 'undefined') {
+            this.ensureAudioGraph();
+        }
+    }
+
+    public unlock(): void {
+        const ctx = this.ensureAudioGraph();
+        if (!ctx) return;
+
+        this.unlocked = true;
+
+        if (ctx.state === 'suspended') {
+            void ctx
+                .resume()
+                .then(() => {
+                    if (ctx.state === 'running') {
+                        this.detachUnlockListeners();
+                        this.music?.onContextResumed();
+                    }
+                })
+                .catch(() => {
+                    // Browser still blocking autoplay; listener stays attached for next gesture
+                });
+        } else if (ctx.state === 'running') {
+            this.detachUnlockListeners();
+        }
+    }
+
+    public play(
+        name: SoundName,
+        category: AudioCategory = 'sfx',
+        volumeScale: number = 1.0,
+        loop: boolean = false,
+        pitchVariance: number = 0
+    ): void {
+        if (name === 'background') {
+            this.playBGM(volumeScale);
             return;
         }
-        if (!this.buffers.has(name)) {
-            console.warn(`[SoundManager] Sound not found: ${name}`);
+        if (name === 'menu_bgm' || (loop && category === 'music')) {
+            this.playMenuBGM(volumeScale);
             return;
         }
 
-        // Check master mute or category mute
         if (this.channels.master.muted || this.channels[category].muted) return;
 
+        const ctx = this.ensureAudioGraph();
+        if (!ctx || !this.synth) return;
 
-        // Auto-resume context if suspended
-        if (this.context.state === 'suspended') {
-            this.context.resume();
+        if (ctx.state === 'suspended' && !this.unlocked) {
+            return;
+        }
+        if (ctx.state === 'suspended') {
+            void ctx.resume().catch(() => {});
         }
 
-        // Concurrency Check
-        const limit = this.concurrencyLimits[name];
-        if (limit) {
-            const active = this.activeSounds.get(name) || [];
-            // cleanup finished sounds
-            const now = this.context.currentTime;
-            // simple cleanup by checking if sound likely finished?
-            // Actually, we can just remove old ones if we exceed limit
-            if (active.length >= limit) {
-                // Stop the oldest one
-                const oldest = active.shift();
-                if (oldest) {
-                    try { oldest.source.stop(); } catch (e) { }
-                }
-            }
-            this.activeSounds.set(name, active);
-        }
-
-        const source = this.context.createBufferSource();
-        source.buffer = this.buffers.get(name)!;
-        source.loop = loop;
-
-        // Pitch variance
-        if (pitchVariance > 0) {
-            const variance = (Math.random() * pitchVariance * 2) - pitchVariance; // +/- variance
-            source.playbackRate.value = 1.0 + variance;
-        }
-
-        const gain = this.context.createGain();
-        gain.gain.value = volumeScale;
-
-        // Connect to category gain node
-        const categoryNode = this.gainNodes[category];
-        if (categoryNode) {
-            source.connect(gain);
-            gain.connect(categoryNode);
-        } else {
-            // Fallback to master if category fails
-            source.connect(gain);
-            gain.connect(this.gainNodes.master!);
-        }
-
-        source.start(0);
-
-        // Track active sound
-        if (limit) {
-            const active = this.activeSounds.get(name) || [];
-            active.push({ source, startTime: this.context.currentTime });
-            // Clean up reference when done
-            source.onended = () => {
-                const current = this.activeSounds.get(name) || [];
-                const idx = current.findIndex(s => s.source === source);
-                if (idx !== -1) {
-                    current.splice(idx, 1);
-                    this.activeSounds.set(name, current);
-                }
-            };
-            this.activeSounds.set(name, active);
-        }
-
-        if (loop) return source;
+        const targetCat: 'sfx' | 'ui' = category === 'ui' ? 'ui' : 'sfx';
+        this.synth.play(name as SfxName, targetCat, volumeScale, pitchVariance);
     }
 
-    public playBGM(volume: number = 0.5) {
-        if (this.bgmSource) return;
-        this.channels.music.volume = volume; // Set initial volume pref
-        this.updateVolumes();
-        this.bgmSource = this.play('background', 'music', 1.0, true) || null;
-    }
-
-    public stopBGM() {
-        if (this.bgmSource) {
-            try { this.bgmSource.stop(); } catch (e) { }
-            this.bgmSource = null;
+    public playCollectCombo(): void {
+        if (this.channels.master.muted || this.channels.sfx.muted) return;
+        const ctx = this.ensureAudioGraph();
+        if (!ctx || !this.synth) return;
+        if (ctx.state === 'suspended' && !this.unlocked) return;
+        if (ctx.state === 'suspended') {
+            void ctx.resume().catch(() => {});
         }
+        this.synth.playCollectCombo(1.0);
     }
 
-    public playMenuBGM(volume: number = 0.5) {
-        if (this.menuBgmSource) return;
-        // Don't play if regular BGM is playing (failsafe)
-        if (this.bgmSource) return;
-
-        this.channels.music.volume = volume;
-        this.updateVolumes();
-        this.menuBgmSource = this.play('menu_bgm', 'music', 1.0, true) || null;
+    public playExplosion(scale: number = 1.0): void {
+        if (this.channels.master.muted || this.channels.sfx.muted) return;
+        const ctx = this.ensureAudioGraph();
+        if (!ctx || !this.synth) return;
+        if (ctx.state === 'suspended' && !this.unlocked) return;
+        if (ctx.state === 'suspended') {
+            void ctx.resume().catch(() => {});
+        }
+        this.synth.playExplosion(scale, 1.0);
     }
 
-    public stopMenuBGM() {
-        if (this.menuBgmSource) {
-            try { this.menuBgmSource.stop(); } catch (e) { }
-            this.menuBgmSource = null;
+    public playBGM(volume?: number): void {
+        if (volume !== undefined && !this.musicVolumeCustomized) {
+            this.channels.music.volume = clamp01(volume);
+        }
+        this.desiredTrack = 'combat';
+        this.musicDuckMultiplier = 1.0;
+
+        const ctx = this.ensureAudioGraph();
+        if (!ctx || !this.music) return;
+
+        this.updateVolumes(false);
+        this.music.setBossIntensity(this.bossIntensity);
+        this.music.play('combat');
+    }
+
+    public stopBGM(): void {
+        if (this.desiredTrack === 'combat') {
+            this.desiredTrack = null;
+        }
+        this.bossIntensity = false;
+        this.musicDuckMultiplier = 1.0;
+        if (this.music && this.music.getActiveTrack() === 'combat') {
+            this.music.setBossIntensity(false);
+            this.music.stop();
+        }
+        this.updateVolumes(true);
+    }
+
+    public playMenuBGM(volume?: number): void {
+        // Failsafe: never override active combat BGM with menu BGM
+        if (this.desiredTrack === 'combat' || this.music?.getActiveTrack() === 'combat') {
+            return;
+        }
+        if (volume !== undefined && !this.musicVolumeCustomized) {
+            this.channels.music.volume = clamp01(volume);
+        }
+        this.desiredTrack = 'menu';
+        this.musicDuckMultiplier = 1.0;
+
+        const ctx = this.ensureAudioGraph();
+        if (!ctx || !this.music) return;
+
+        this.updateVolumes(false);
+        this.music.play('menu');
+    }
+
+    public stopMenuBGM(): void {
+        if (this.desiredTrack === 'menu') {
+            this.desiredTrack = null;
+        }
+        if (this.music && this.music.getActiveTrack() === 'menu') {
+            this.music.stop();
         }
     }
 
-    public setVolume(category: AudioCategory, volume: number) {
-        this.channels[category].volume = Math.max(0, Math.min(1, volume));
-        this.updateVolumes();
+    public setBossIntensity(active: boolean): void {
+        this.bossIntensity = active;
+        this.music?.setBossIntensity(active);
     }
 
-    public toggleMute(category: AudioCategory = 'master') {
+    public setPausedDuck(paused: boolean): void {
+        this.musicDuckMultiplier = paused ? 0.35 : 1.0;
+        this.updateVolumes(true);
+    }
+
+    public setVolume(category: AudioCategory, volume: number): void {
+        if (category === 'music') {
+            this.musicVolumeCustomized = true;
+        }
+        this.channels[category].volume = clamp01(volume);
+        this.updateVolumes(true);
+    }
+
+    public toggleMute(category: AudioCategory = 'master'): boolean {
         this.channels[category].muted = !this.channels[category].muted;
-        this.updateVolumes();
+        this.updateVolumes(true);
         return this.channels[category].muted;
     }
 
-    public getChannelState(category: AudioCategory) {
-        return this.channels[category];
+    public getChannelState(category: AudioCategory): AudioChannel {
+        return { ...this.channels[category] };
     }
 
-    private updateVolumes() {
+    private updateVolumes(smooth: boolean): void {
         if (!this.context) return;
+        const now = this.context.currentTime;
 
-        // Master
-        if (this.gainNodes.master) {
-            this.gainNodes.master.gain.value = this.channels.master.muted ? 0 : this.channels.master.volume;
-        }
-
-        // Categories
-        (['music', 'sfx', 'ui'] as const).forEach(cat => {
-            if (this.gainNodes[cat]) {
-                this.gainNodes[cat]!.gain.value = this.channels[cat].muted ? 0 : this.channels[cat].volume;
+        const setGain = (node: GainNode | null, target: number) => {
+            if (!node) return;
+            if (smooth) {
+                node.gain.setTargetAtTime(target, now, 0.04);
+            } else {
+                node.gain.cancelScheduledValues(now);
+                node.gain.setValueAtTime(target, now);
             }
-        });
+        };
+
+        const masterTarget = this.channels.master.muted ? 0 : this.channels.master.volume;
+        setGain(this.gainNodes.master, masterTarget);
+
+        const musicBase = this.channels.music.muted ? 0 : this.channels.music.volume;
+        setGain(this.gainNodes.music, musicBase * this.musicDuckMultiplier);
+
+        const sfxTarget = this.channels.sfx.muted ? 0 : this.channels.sfx.volume;
+        setGain(this.gainNodes.sfx, sfxTarget);
+
+        const uiTarget = this.channels.ui.muted ? 0 : this.channels.ui.volume;
+        setGain(this.gainNodes.ui, uiTarget);
     }
 }
 

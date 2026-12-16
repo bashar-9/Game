@@ -1,7 +1,15 @@
 import { Enemy } from '../Enemy';
+import { DifficultyMode } from '../../types';
 
 export class TankEnemy extends Enemy {
-    constructor(canvasWidth: number, canvasHeight: number, playerLevel: number, diffMode: 'easy' | 'medium' | 'hard', diffLevel: number) {
-        super('tank', canvasWidth, canvasHeight, playerLevel, diffMode, diffLevel);
+    constructor(
+        spawnX: number = 0,
+        spawnY: number = 0,
+        playerLevel: number = 1,
+        diffMode: DifficultyMode = 'easy',
+        gameTime: number = 0,
+        isElite: boolean = false
+    ) {
+        super('tank', spawnX, spawnY, playerLevel, diffMode, gameTime, isElite);
     }
 }

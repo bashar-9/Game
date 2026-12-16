@@ -1,313 +1,405 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { UPGRADES_LIST, Upgrade } from '@/lib/config';
 import { GameIcon } from './GameIcons';
-
-import { IPlayer } from '@/lib/game/types';
+import type { IPlayer } from '@/lib/game/types';
 import { useGameStore } from '@/store/useGameStore';
 import { soundManager } from '@/lib/game/SoundManager';
+import { cn } from '@/lib/utils';
 
 interface UpgradeMenuProps {
-    onSelect: (id: string) => void;
-    player?: IPlayer;
+  onSelect: (id: string) => void;
+  player?: IPlayer;
+}
+
+interface DisplayWeaponChip {
+  id: string;
+  icon: string;
+  name: string;
+  desc?: string;
+}
+
+const MAIN_GUN_STATS = [
+  'multishot',
+  'haste',
+  'damage',
+  'pierce',
+  'size',
+  'critChance',
+  'critDamage',
+];
+
+function generateOptions(player?: IPlayer, excludeIds: string[] = []): Upgrade[] {
+  const available = UPGRADES_LIST.filter((u) => {
+    if (excludeIds.includes(u.id)) return false;
+    if (u.isMaxed && player) {
+      return !u.isMaxed(player);
+    }
+    return true;
+  });
+
+  const pool = available.length > 0
+    ? available
+    : UPGRADES_LIST.filter((u) => !(u.isMaxed && player && u.isMaxed(player)));
+
+  const shuffled = [...pool].sort(() => 0.5 - Math.random());
+  return shuffled.slice(0, 3);
 }
 
 export default function UpgradeMenu({ onSelect, player }: UpgradeMenuProps) {
-    const rerolls = useGameStore(s => s.rerolls);
-    const rerollPoints = useGameStore(s => s.rerollPoints);
-    const paidRerollCount = useGameStore(s => s.paidRerollCount);
-    const useReroll = useGameStore(s => s.useReroll);
+  const rerolls = useGameStore((s) => s.rerolls);
+  const rerollPoints = useGameStore((s) => s.rerollPoints);
+  const paidRerollCount = useGameStore((s) => s.paidRerollCount);
+  const consumeReroll = useGameStore((s) => s.consumeReroll);
 
-    const generateOptions = (excludeIds: string[] = []) => {
-        const available = UPGRADES_LIST.filter(u => {
-            if (excludeIds.includes(u.id)) return false;
-            if (u.isMaxed && player) {
-                return !u.isMaxed(player);
-            }
-            return true;
-        });
+  const [options, setOptions] = useState<Upgrade[]>(() => generateOptions(player, []));
+  const [rerollKey, setRerollKey] = useState(0);
 
-        const shuffled = [...available].sort(() => 0.5 - Math.random());
-        return shuffled.slice(0, 3);
-    };
+  const handleReroll = useCallback(() => {
+    if (consumeReroll()) {
+      const currentIds = options.map((o) => o.id);
+      setOptions(generateOptions(player, currentIds));
+      setRerollKey((k) => k + 1);
+      soundManager.play('upgrade_reroll', 'sfx', 0.8);
+    }
+  }, [consumeReroll, options, player]);
 
-    const [options, setOptions] = useState<Upgrade[]>(() => generateOptions([]));
-    const [rerollKey, setRerollKey] = useState(0);
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
 
-    const handleReroll = () => {
-        if (useReroll()) {
-            const currentIds = options.map(o => o.id);
-            setOptions(generateOptions(currentIds));
-            setRerollKey(k => k + 1);
-            soundManager.play('upgrade_reroll', 'sfx', 0.8);
+      if (e.key === '1' || e.key === '2' || e.key === '3') {
+        const idx = Number(e.key) - 1;
+        const chosen = options[idx];
+        if (chosen) {
+          e.preventDefault();
+          onSelect(chosen.id);
         }
+      } else if (e.key === 'r' || e.key === 'R') {
+        e.preventDefault();
+        handleReroll();
+      }
     };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [options, onSelect, handleReroll]);
 
-    const currentCost = 75 * (paidRerollCount + 1);
-    const canAfford = rerolls > 0 || rerollPoints >= currentCost;
+  const currentCost = 75 * (paidRerollCount + 1);
+  const canAfford = rerolls > 0 || rerollPoints >= currentCost;
 
-    const isEvoReady = (u: Upgrade) => {
-        if (!u.evoName) return false;
-        const nextLevel = u.count + 1;
-        if (u.id === 'repulsion') return nextLevel === 5;
-        if (u.id === 'critChance') return nextLevel === 3; // Crit Chance "Evo" at level 3
-        return nextLevel > 0 && nextLevel % 5 === 0;
+  const isEvoReady = (u: Upgrade) => {
+    if (!u.evoName) return false;
+    const nextLevel = u.count + 1;
+    if (u.id === 'repulsion') return nextLevel === 5;
+    if (u.id === 'critChance') return nextLevel === 3;
+    return nextLevel > 0 && nextLevel % 5 === 0;
+  };
+
+  const getEvoProgress = (u: Upgrade) => {
+    if (!u.evoName) return { current: 0, next: 0, percent: 0 };
+
+    let nextEvo = (Math.floor(u.count / 5) + 1) * 5;
+    let prevEvo = Math.floor(u.count / 5) * 5;
+
+    if (u.id === 'repulsion') {
+      nextEvo = 5;
+      prevEvo = 0;
+    } else if (u.id === 'critChance') {
+      nextEvo = 3;
+      prevEvo = 0;
+    }
+
+    const progress = u.count - prevEvo;
+    const needed = Math.max(1, nextEvo - prevEvo);
+
+    return {
+      current: u.count,
+      next: nextEvo,
+      percent: Math.min(100, (progress / needed) * 100),
     };
+  };
 
-    const getEvoProgress = (u: Upgrade) => {
-        if (!u.evoName) return { current: 0, next: 0, percent: 0 };
-
-        let nextEvo = (Math.floor(u.count / 5) + 1) * 5;
-        let prevEvo = Math.floor(u.count / 5) * 5;
-
-        // Custom logic for non-standard evos
-        if (u.id === 'repulsion') {
-            nextEvo = 5;
-            prevEvo = 0;
-        } else if (u.id === 'critChance') {
-            nextEvo = 3;
-            prevEvo = 0;
-        }
-
-        const progress = u.count - prevEvo;
-        const needed = nextEvo - prevEvo;
-
-        return {
-            current: u.count,
-            next: nextEvo,
-            percent: Math.min(100, (progress / needed) * 100)
-        };
-    };
-
-    return (
-        <div className="fixed inset-0 flex items-center justify-center bg-gradient-to-br from-black/90 via-slate-900/90 to-black/90 backdrop-blur-xl z-50 animate-in fade-in duration-300 p-4">
-            {/* Ambient glow effects */}
-            <div className="absolute inset-0 overflow-hidden pointer-events-none">
-                <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-[#00ffcc]/10 rounded-full blur-[100px]" />
-                <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-[#ffee00]/10 rounded-full blur-[100px]" />
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0b0e14]/92 p-3 sm:p-6 overflow-y-auto custom-scrollbar">
+      <div className="w-full max-w-5xl flex flex-col max-h-full">
+        {/* Header */}
+        <div className="shrink-0 mb-4 sm:mb-6 text-center">
+          <h2 className="font-pixel text-xl sm:text-3xl md:text-4xl text-[#00f5d4] pixel-title-shadow tracking-wide">
+            PATCH DETECTED
+          </h2>
+          <p className="text-slate-400 text-[11px] sm:text-xs mt-2 tracking-[0.2em] uppercase font-bold">
+            INJECT CODE MODULE // KEYS [1] [2] [3]
+          </p>
+          <div className="flex justify-center items-center gap-3 mt-3">
+            <div className="pixel-panel-sm px-3 py-1.5 bg-[#0f141e] border-[#ffb703] text-xs font-mono">
+              <span className="text-slate-400">REROLL PTS: </span>
+              <span className="text-[#ffb703] font-bold">{rerollPoints}</span>
             </div>
-
-            <div className="w-full max-w-5xl flex flex-col max-h-full relative z-10">
-                {/* Header */}
-                <div className="shrink-0 mb-4 md:mb-8 text-center">
-                    <h2 className="text-2xl md:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-[#00ffcc] via-white to-[#00ffcc] tracking-tighter">
-                        PATCH_DETECTED!
-                    </h2>
-                    <p className="text-white/40 text-xs md:text-sm mt-1 tracking-widest uppercase">INJECT_CODE_MODULE</p>
-                    <div className="flex justify-center items-center gap-4 mt-3">
-                        <div className="text-white/70 text-sm font-mono bg-white/5 backdrop-blur-sm px-4 py-1.5 rounded-full border border-white/10 shadow-lg">
-                            <span className="text-white/50">⚡</span> POINTS: <span className="text-[#ffee00] font-bold">{rerollPoints}</span>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-6">
-                    {options.map((u, index) => {
-                        const evo = isEvoReady(u);
-                        const evoProgress = getEvoProgress(u);
-                        const isWeapon = u.type === 'weapon';
-
-                        // Logic for "Affected Weapons" on Stat cards
-                        const affectedWeapons = !isWeapon ? UPGRADES_LIST.filter(w =>
-                            w.type === 'weapon' &&
-                            // Show for all weapons, even if not yet acquired (helps with build planning)
-                            w.scalesWith?.includes(u.id)
-                        ) : [];
-
-                        // Always add "Main Gun" if applicable
-                        // Main gun stats: multishot, haste, damage, pierce, size, critChance, critDamage, speed (for weird builds?)
-                        const mainGunStats = ['multishot', 'haste', 'damage', 'pierce', 'size', 'critChance', 'critDamage'];
-                        if (!isWeapon && mainGunStats.includes(u.id)) {
-                            // Virtual "Main Gun" entry for display
-                            affectedWeapons.unshift({ id: 'main_gun', icon: 'crosshair', name: 'MAIN GUN' } as any);
-                        }
-
-                        // Logic for "Synergies" on Weapon cards
-                        const scalingStats = isWeapon && u.scalesWith ? UPGRADES_LIST.filter(s => u.scalesWith?.includes(s.id)) : [];
-
-                        return (
-                            <div
-                                key={`${u.id}-${rerollKey}`}
-                                className={`
-                                    relative overflow-hidden transition-all duration-300 group cursor-pointer 
-                                    flex flex-col items-center text-center gap-3
-                                    p-4 md:p-5 w-full
-                                    ${evo
-                                        ? 'bg-gradient-to-br from-amber-500/20 via-yellow-500/10 to-orange-500/20 border-2 border-[#ffd700] shadow-[0_0_40px_rgba(255,215,0,0.3)] rounded-2xl'
-                                        : isWeapon
-                                            ? 'bg-gradient-to-br from-[#ff0055]/10 to-[#ff0055]/5 border border-[#ff0055]/30 rounded-xl md:rounded-2xl hover:border-[#ff0055] hover:shadow-[0_0_30px_rgba(255,0,85,0.2)]'
-                                            : 'bg-gradient-to-br from-white/[0.08] to-white/[0.02] border border-white/10 rounded-xl md:rounded-2xl hover:border-[#00ffcc]/50 hover:shadow-[0_0_30px_rgba(0,255,204,0.15)]'
-                                    }
-                                    backdrop-blur-md
-                                `}
-                                style={{
-                                    animation: `slideIn 0.3s ease-out ${index * 0.05}s both`
-                                }}
-                                onClick={() => onSelect(u.id)}
-                            >
-                                {/* Shine effect on hover */}
-                                <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/5 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700 ease-out" />
-
-                                {/* Corner accent */}
-                                <div className={`absolute top-0 right-0 w-16 h-16 ${evo ? 'bg-[#ffd700]/20' : isWeapon ? 'bg-[#ff0055]/10' : 'bg-[#00ffcc]/10'} blur-2xl`} />
-
-                                {/* Header Badge (Weapon/Stat) */}
-                                <div className={`
-                                    absolute top-3 left-3 px-2 py-0.5 rounded text-[9px] font-bold tracking-widest uppercase border
-                                    ${isWeapon
-                                        ? 'bg-[#ff0055]/20 border-[#ff0055]/30 text-[#ff0055]'
-                                        : 'bg-white/5 border-white/10 text-white/30'
-                                    }
-                                `}>
-                                    {isWeapon ? 'WEAPON' : 'UPGRADE'}
-                                </div>
-
-                                {/* Icon */}
-                                <div className={`
-                                    mt-2 text-5xl md:text-7xl group-hover:scale-110 transition-transform duration-300 shrink-0 
-                                    flex justify-center items-center w-16 h-16 md:w-20 md:h-20
-                                    ${evo ? 'drop-shadow-[0_0_20px_rgba(255,215,0,0.6)]' : isWeapon ? 'drop-shadow-[0_0_15px_rgba(255,0,85,0.4)]' : 'drop-shadow-[0_0_10px_rgba(0,255,204,0.3)]'}
-                                `}>
-                                    <GameIcon id={u.icon} size={undefined} className="w-full h-full" />
-                                </div>
-
-                                {/* Content */}
-                                <div className="flex flex-col gap-1 w-full items-center">
-                                    {/* Name */}
-                                    <h3 className={`
-                                        text-lg font-bold leading-tight
-                                        ${evo ? 'text-[#ffd700]' : isWeapon ? 'text-[#ff0055]' : 'text-white group-hover:text-[#00ffcc]'}
-                                        transition-colors
-                                    `}>
-                                        {/* User Request: Remove mention of other names for evos */}
-                                        {u.name}
-                                    </h3>
-
-                                    {/* Level & Stat Badges */}
-                                    <div className="flex flex-row items-center justify-center gap-1.5 w-full flex-wrap">
-                                        <div className={`
-                                            font-bold text-[10px] tracking-wider uppercase 
-                                            px-2 py-0.5 rounded
-                                            ${evo
-                                                ? 'bg-[#ffd700] text-black shadow-[0_0_15px_rgba(255,215,0,0.4)]'
-                                                : 'bg-white/10 text-white/70 border border-white/10'
-                                            }
-                                        `}>
-                                            {/* Fix: Only say MAXED if actually max level. Otherwise EVOLUTION or Level */}
-                                            {evo ? '★ EVOLUTION ★' : `LVL ${u.count} → ${u.count + 1}`}
-                                        </div>
-                                        <div className={`
-                                            text-[10px] font-bold tracking-wider uppercase 
-                                            px-2 py-0.5 rounded
-                                            ${evo
-                                                ? 'bg-[#ffd700]/20 text-[#ffd700] border border-[#ffd700]/30'
-                                                : isWeapon
-                                                    ? 'bg-[#ff0055]/10 text-[#ff0055] border border-[#ff0055]/20'
-                                                    : 'bg-[#00ffcc]/10 text-[#00ffcc] border border-[#00ffcc]/20'
-                                            }
-                                        `}>
-                                            {u.stat}
-                                        </div>
-                                    </div>
-
-                                    {/* Description */}
-                                    <p className={`
-                                        text-xs leading-relaxed
-                                        ${evo ? 'text-[#ffd700]/80' : 'text-white/50'}
-                                        mt-1 h-8
-                                    `}>
-                                        {evo ? u.evoDesc : u.desc}
-                                    </p>
-
-                                    {/* === SYNERGY SECTION === */}
-
-                                    {/* Case A: Weapon - Show what stats scale it */}
-                                    {isWeapon && scalingStats.length > 0 && (
-                                        <div className="flex flex-col items-center gap-1.5 mt-2 w-full">
-                                            <span className="text-[9px] text-white/30 uppercase tracking-widest font-bold">Scales With</span>
-                                            <div className="flex flex-wrap justify-center gap-1.5">
-                                                {scalingStats.map(s => (
-                                                    <div key={s.id} className="flex items-center gap-1.5 bg-white/5 px-2 py-1 rounded-md border border-white/5" title={s.desc}>
-                                                        <div className="w-3 h-3 text-white/70"><GameIcon id={s.icon} size={undefined} className="w-full h-full" /></div>
-                                                        <span className="text-[9px] font-bold text-white/70 uppercase tracking-wide">{s.name}</span>
-                                                    </div>
-                                                ))}
-                                                {/* Add "LVL" chip since everything scales with Level */}
-                                                <div className="flex items-center gap-1.5 bg-white/5 px-2 py-1 rounded-md border border-white/5" title="Scales with Level">
-                                                    <span className="text-[9px] font-bold text-white/70 uppercase tracking-wide">LEVEL</span>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    {/* Case B: Stat - Show what weapons it improves */}
-                                    {!isWeapon && affectedWeapons.length > 0 && (
-                                        <div className="flex flex-col items-center gap-1.5 mt-2 w-full">
-                                            <span className="text-[9px] text-white/30 uppercase tracking-widest font-bold">Improves</span>
-                                            <div className="flex flex-wrap justify-center gap-1.5">
-                                                {affectedWeapons.map((w, idx) => (
-                                                    <div key={idx} className="flex items-center gap-1.5 bg-[#ff0055]/10 px-2 py-1 rounded-md border border-[#ff0055]/20" title={w.desc}>
-                                                        <div className="w-3 h-3 text-[#ff0055]"><GameIcon id={w.icon} size={undefined} className="w-full h-full" /></div>
-                                                        <span className="text-[9px] font-bold text-[#ff0055] uppercase tracking-wide">{w.name}</span>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    {/* Evolution Progress */}
-                                    {u.evoName && !evo && evoProgress.next > u.count && (
-                                        <div className="flex flex-col items-center gap-1 mt-3 w-full border-t border-white/5 pt-2">
-                                            <div className="flex items-center justify-between w-full">
-                                                <p className="text-[9px] text-white/40 font-medium uppercase tracking-wider">
-                                                    Evo Progress
-                                                </p>
-                                                <p className="text-[9px] text-[#ffee00] font-bold">
-                                                    Lv.{evoProgress.next}
-                                                </p>
-                                            </div>
-                                            <div className="w-full h-1.5 bg-white/5 rounded-full overflow-hidden border border-white/5">
-                                                <div
-                                                    className="h-full bg-gradient-to-r from-[#ffee00] to-[#ffd700] rounded-full shadow-[0_0_10px_rgba(255,238,0,0.5)]"
-                                                    style={{ width: `${evoProgress.percent}%` }}
-                                                />
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                        );
-                    })}
-                </div>
-
-                {/* Reroll Button */}
-                <div className="shrink-0 pt-4 flex justify-center mt-4">
-                    <button
-                        onClick={handleReroll}
-                        disabled={!canAfford}
-                        className={`
-                            group flex items-center gap-3
-                            px-5 py-2.5 rounded-xl border-2 transition-all duration-300
-                            ${canAfford
-                                ? 'bg-gradient-to-r from-white/5 to-white/10 border-[#00ffcc]/30 hover:border-[#00ffcc] hover:shadow-[0_0_20px_rgba(0,255,204,0.3)] hover:scale-105'
-                                : 'bg-black/40 border-white/10 opacity-40 cursor-not-allowed'
-                            }
-                        `}
-                    >
-                        <span className="text-2xl group-hover:rotate-180 transition-transform duration-500"><GameIcon id="sector_rebuild" size={24} /></span>
-                        <div className="flex flex-col items-start">
-                            <span className="text-sm font-bold uppercase tracking-wider text-white group-hover:text-[#00ffcc] transition-colors">
-                                Reroll
-                            </span>
-                            <span className={`text-xs font-mono ${rerolls > 0 ? 'text-[#00ffcc]' : rerollPoints >= currentCost ? 'text-[#ffee00]' : 'text-red-400'}`}>
-                                {rerolls > 0 ? `${rerolls} free` : `${currentCost} pts`}
-                            </span>
-                        </div>
-                    </button>
-                </div>
-            </div>
+          </div>
         </div>
-    );
+
+        {/* Cards */}
+        {options.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-5">
+            {options.map((u, index) => {
+              const evo = isEvoReady(u);
+              const evoProgress = getEvoProgress(u);
+              const isWeapon = u.type === 'weapon';
+
+              const affectedWeapons: DisplayWeaponChip[] = !isWeapon
+                ? UPGRADES_LIST.filter(
+                    (w) => w.type === 'weapon' && w.scalesWith?.includes(u.id)
+                  ).map((w) => ({
+                    id: w.id,
+                    icon: w.icon,
+                    name: w.name,
+                    desc: w.desc,
+                  }))
+                : [];
+
+              if (!isWeapon && MAIN_GUN_STATS.includes(u.id)) {
+                affectedWeapons.unshift({
+                  id: 'main_gun',
+                  icon: 'crosshair',
+                  name: 'MAIN GUN',
+                  desc: 'Primary Blaster',
+                });
+              }
+
+              const scalingStats =
+                isWeapon && u.scalesWith
+                  ? UPGRADES_LIST.filter((s) => u.scalesWith?.includes(s.id))
+                  : [];
+
+              return (
+                <button
+                  key={`${u.id}-${rerollKey}`}
+                  id={`btn-upgrade-${u.id}`}
+                  type="button"
+                  aria-label={`Select ${u.name} upgrade (shortcut ${index + 1})`}
+                  onClick={() => onSelect(u.id)}
+                  style={{ animationDelay: `${index * 45}ms` }}
+                  className={cn(
+                    'pixel-panel animate-pixel-in relative p-4 sm:p-5 flex flex-col items-center text-center gap-3 w-full cursor-pointer transition-transform duration-100 hover:-translate-y-1',
+                    evo
+                      ? 'border-[#ffb703] bg-[#1a1508]'
+                      : isWeapon
+                        ? 'border-[#ff2a6d] bg-[#180c12] hover:bg-[#1f0f17]'
+                        : 'border-[#00f5d4]/75 bg-[#0f141e] hover:border-[#00f5d4] hover:bg-[#121722]'
+                  )}
+                >
+                  {/* Top Badges */}
+                  <div className="w-full flex items-center justify-between gap-2">
+                    <span
+                      className={cn(
+                        'px-2 py-0.5 text-[9px] font-bold uppercase tracking-widest border',
+                        evo
+                          ? 'bg-[#ffb703]/20 border-[#ffb703] text-[#ffb703]'
+                          : isWeapon
+                            ? 'bg-[#ff2a6d]/20 border-[#ff2a6d] text-[#ff2a6d]'
+                            : 'bg-[#00f5d4]/10 border-[#00f5d4]/50 text-[#00f5d4]'
+                      )}
+                    >
+                      {isWeapon ? 'WEAPON' : 'MODULE'}
+                    </span>
+
+                    <span className="px-2 py-0.5 bg-[#0b0e14] border border-[#334155] font-pixel text-[10px] text-[#ffb703]">
+                      [{index + 1}]
+                    </span>
+                  </div>
+
+                  {/* Icon */}
+                  <div
+                    className={cn(
+                      'w-14 h-14 sm:w-16 sm:h-16 bg-[#0b0e14] border-2 flex items-center justify-center p-2',
+                      evo
+                        ? 'border-[#ffb703]'
+                        : isWeapon
+                          ? 'border-[#ff2a6d]'
+                          : 'border-[#334155]'
+                    )}
+                  >
+                    <GameIcon id={u.icon} size={undefined} className="w-full h-full" />
+                  </div>
+
+                  {/* Title & Level */}
+                  <div className="flex flex-col gap-1.5 w-full items-center">
+                    <h3
+                      className={cn(
+                        'font-pixel text-xs sm:text-sm leading-snug',
+                        evo
+                          ? 'text-[#ffb703]'
+                          : isWeapon
+                            ? 'text-[#ff2a6d]'
+                            : 'text-white'
+                      )}
+                    >
+                      {u.name}
+                    </h3>
+
+                    <div className="flex flex-wrap items-center justify-center gap-1.5">
+                      <span
+                        className={cn(
+                          'px-2 py-0.5 text-[10px] font-bold uppercase',
+                          evo
+                            ? 'bg-[#ffb703] text-[#0b0e14]'
+                            : 'bg-[#121722] border border-[#334155] text-slate-200'
+                        )}
+                      >
+                        {evo ? '★ EVOLUTION ★' : `LVL ${u.count} → ${u.count + 1}`}
+                      </span>
+                      <span
+                        className={cn(
+                          'px-2 py-0.5 text-[10px] font-bold uppercase border',
+                          evo
+                            ? 'bg-[#ffb703]/15 border-[#ffb703]/50 text-[#ffb703]'
+                            : isWeapon
+                              ? 'bg-[#ff2a6d]/15 border-[#ff2a6d]/40 text-[#ff2a6d]'
+                              : 'bg-[#00f5d4]/15 border-[#00f5d4]/40 text-[#00f5d4]'
+                        )}
+                      >
+                        {u.stat}
+                      </span>
+                    </div>
+
+                    <p
+                      className={cn(
+                        'text-xs leading-relaxed mt-1 min-h-[2.5rem]',
+                        evo ? 'text-[#ffd166]' : 'text-slate-300'
+                      )}
+                    >
+                      {evo ? u.evoDesc : u.desc}
+                    </p>
+
+                    {/* Synergies: Weapon */}
+                    {isWeapon && scalingStats.length > 0 && (
+                      <div className="w-full pt-2 border-t border-[#1e293b] flex flex-col items-center gap-1.5">
+                        <span className="text-[9px] text-slate-400 uppercase tracking-widest font-bold">
+                          Scales With
+                        </span>
+                        <div className="flex flex-wrap justify-center gap-1">
+                          {scalingStats.map((s) => (
+                            <div
+                              key={s.id}
+                              className="flex items-center gap-1 bg-[#0b0e14] px-1.5 py-0.5 border border-[#334155]"
+                              title={s.desc}
+                            >
+                              <div className="w-3 h-3">
+                                <GameIcon id={s.icon} size={undefined} className="w-full h-full" />
+                              </div>
+                              <span className="text-[9px] font-bold text-slate-300 uppercase">
+                                {s.name}
+                              </span>
+                            </div>
+                          ))}
+                          <div className="flex items-center bg-[#0b0e14] px-1.5 py-0.5 border border-[#334155]">
+                            <span className="text-[9px] font-bold text-slate-300 uppercase">
+                              LEVEL
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Synergies: Stat */}
+                    {!isWeapon && affectedWeapons.length > 0 && (
+                      <div className="w-full pt-2 border-t border-[#1e293b] flex flex-col items-center gap-1.5">
+                        <span className="text-[9px] text-slate-400 uppercase tracking-widest font-bold">
+                          Improves
+                        </span>
+                        <div className="flex flex-wrap justify-center gap-1">
+                          {affectedWeapons.map((w) => (
+                            <div
+                              key={w.id}
+                              className="flex items-center gap-1 bg-[#ff2a6d]/10 px-1.5 py-0.5 border border-[#ff2a6d]/40"
+                              title={w.desc}
+                            >
+                              <div className="w-3 h-3">
+                                <GameIcon id={w.icon} size={undefined} className="w-full h-full" />
+                              </div>
+                              <span className="text-[9px] font-bold text-[#ff2a6d] uppercase">
+                                {w.name}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Evolution Progress */}
+                    {u.evoName && !evo && evoProgress.next > u.count && (
+                      <div className="w-full pt-2 border-t border-[#1e293b] flex flex-col gap-1 mt-auto">
+                        <div className="flex items-center justify-between text-[9px] font-bold uppercase">
+                          <span className="text-slate-400">Evo Target</span>
+                          <span className="text-[#ffb703]">Lv.{evoProgress.next}</span>
+                        </div>
+                        <div className="relative w-full h-2 bg-[#0b0e14] border border-[#334155] overflow-hidden">
+                          <div
+                            className="h-full bg-[#ffb703]"
+                            style={{ width: `${evoProgress.percent}%` }}
+                          />
+                          <div className="absolute inset-0 pixel-segments pointer-events-none" />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="pixel-panel p-6 text-center max-w-md mx-auto">
+            <p className="font-pixel text-xs text-[#ffb703] mb-4">ALL MODULES MAXED OUT</p>
+            <button
+              id="btn-upgrade-continue"
+              type="button"
+              onClick={() => onSelect('')}
+              className="pixel-btn px-6 py-3 bg-[#00f5d4] border-[#00f5d4] text-[#0b0e14] font-pixel text-xs uppercase"
+            >
+              RESUME COMBAT
+            </button>
+          </div>
+        )}
+
+        {/* Reroll Button */}
+        {options.length > 0 && (
+          <div className="shrink-0 pt-5 flex justify-center">
+            <button
+              id="btn-reroll"
+              type="button"
+              aria-label="Reroll Upgrade Options (shortcut R)"
+              onClick={handleReroll}
+              disabled={!canAfford}
+              className={cn(
+                'pixel-btn px-5 py-2.5 flex items-center gap-3',
+                canAfford
+                  ? 'bg-[#121722] border-[#00f5d4] text-white hover:bg-[#1a2234]'
+                  : 'bg-[#0f141e] border-[#334155] text-slate-500'
+              )}
+            >
+              <GameIcon id="sector_rebuild" size={20} />
+              <div className="flex flex-col items-start text-left">
+                <span className="font-pixel text-[10px] text-white flex items-center gap-2">
+                  REROLL <span className="text-[#ffb703]">[R]</span>
+                </span>
+                <span
+                  className={cn(
+                    'text-[11px] font-mono font-bold',
+                    rerolls > 0
+                      ? 'text-[#00f5d4]'
+                      : rerollPoints >= currentCost
+                        ? 'text-[#ffb703]'
+                        : 'text-[#ff2a6d]'
+                  )}
+                >
+                  {rerolls > 0 ? `${rerolls} FREE` : `${currentCost} PTS`}
+                </span>
+              </div>
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }

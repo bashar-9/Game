@@ -15,5 +15,5 @@ export const CritDamage: Upgrade = {
     evoDesc: 'EVOLUTION: +30% Crit Dmg.',
     evoApply: (p: IPlayer) => p.critMultiplier += 0.30,
     getCurrentStat: (c) => `+${(c + Math.floor(c / 5)) * 15}% Dmg`,
-    isMaxed: (p: IPlayer) => CritDamage.count >= CritDamage.maxLevel
+    isMaxed: () => CritDamage.count >= CritDamage.maxLevel
 };

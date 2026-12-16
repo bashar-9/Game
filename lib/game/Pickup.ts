@@ -1,27 +1,45 @@
-import { CONFIG, POWERUP_DURATIONS } from '../config';
-import { IPlayer } from './types';
+import { IPlayer, PowerupKind } from './types';
 import { soundManager } from './SoundManager';
+import { usePowerUpProgressionStore } from '../../store/PowerUpProgressionStore';
 
-
-type PickupType = 'xp' | 'powerup';
-// Helper type from Player (need to import or redeclare if circular dep issue, but TS should handle import type)
-// We will use string for loose coupling or cast
-type PowerupType = 'double_stats' | 'invulnerability' | 'magnet';
+export type PickupType = 'xp' | 'powerup';
 
 export class Pickup {
-    x: number;
-    y: number;
-    value: number;
-    magnetized: boolean;
-    dead: boolean;
+    x!: number;
+    y!: number;
+    prevX!: number;
+    prevY!: number;
+    value!: number;
+    magnetized!: boolean;
+    dead!: boolean;
 
-    tier: number; // 1, 2, or 3
-    type: PickupType;
-    powerupType?: PowerupType;
+    tier!: number; // 1, 2, or 3
+    type!: PickupType;
+    powerupType?: PowerupKind;
 
-    constructor(x: number, y: number, value: number, tier: number = 1, type: PickupType = 'xp', powerupType?: PowerupType) {
+    constructor(
+        x: number = 0,
+        y: number = 0,
+        value: number = 0,
+        tier: number = 1,
+        type: PickupType = 'xp',
+        powerupType?: PowerupKind
+    ) {
+        this.reset(x, y, value, tier, type, powerupType);
+    }
+
+    reset(
+        x: number,
+        y: number,
+        value: number,
+        tier: number = 1,
+        type: PickupType = 'xp',
+        powerupType?: PowerupKind
+    ): void {
         this.x = x;
         this.y = y;
+        this.prevX = x;
+        this.prevY = y;
         this.value = value;
         this.tier = tier;
         this.type = type;
@@ -30,39 +48,42 @@ export class Pickup {
         this.dead = false;
     }
 
-    update(player: IPlayer, delta: number = 1) { // Type 'any' for now to avoid circular dependency
-        const dist = Math.hypot(player.x - this.x, player.y - this.y);
-        if (dist < player.pickupRange) this.magnetized = true;
+    snapshot(): void {
+        this.prevX = this.x;
+        this.prevY = this.y;
+    }
+
+    update(player: IPlayer, delta: number = 1): void {
+        const dx = player.x - this.x;
+        const dy = player.y - this.y;
+        const distSq = dx * dx + dy * dy;
+        const rangeSq = player.pickupRange * player.pickupRange;
+
+        if (distSq < rangeSq) {
+            this.magnetized = true;
+        }
 
         if (this.magnetized) {
-            const angle = Math.atan2(player.y - this.y, player.x - this.x);
-            const speed = 14 * delta;
-            this.x += Math.cos(angle) * speed;
-            this.y += Math.sin(angle) * speed;
-            if (dist < player.radius + 10) {
-                if (this.type === 'powerup' && this.powerupType) {
-                    // Get upgraded duration from store
-                    // We dynamically import or use the store directly since it's a static method on the store hooks
-                    // Ideally we import it at the top, let's fix imports first
-                    const { usePowerUpProgressionStore } = require('../../store/PowerUpProgressionStore');
-                    let duration = usePowerUpProgressionStore.getState().getPowerUpDuration(this.powerupType);
+            const dist = Math.sqrt(distSq);
+            if (dist > 0.001) {
+                const speed = 14 * delta;
+                const step = speed < dist ? speed : dist;
+                this.x += (dx / dist) * step;
+                this.y += (dy / dist) * step;
+            }
 
-                    // We need to cast player to Player class to use applyPowerup
-                    // ideally IPlayer interface should have it, but for now:
-                    if ((player as any).applyPowerup) {
-                        (player as any).applyPowerup(this.powerupType, duration);
-                    }
-                    soundManager.play('powerup', 'sfx', 0.5); // Unified powerup sound
+            const collectRadius = player.radius + 10;
+            if (distSq < collectRadius * collectRadius) {
+                if (this.type === 'powerup' && this.powerupType) {
+                    const duration = usePowerUpProgressionStore.getState().getPowerUpDuration(this.powerupType);
+                    player.applyPowerup(this.powerupType, duration);
+                    soundManager.play('powerup', 'sfx', 0.5);
                 } else {
                     player.gainXp(this.value);
-                    // Low volume for XP, slight pitch variance to make it sparkly
-                    soundManager.play('collect', 'sfx', 0.15, false, 0.1);
+                    soundManager.playCollectCombo();
                 }
                 this.dead = true;
             }
         }
     }
-
-
-
 }

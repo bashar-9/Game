@@ -2,10 +2,19 @@ export class ObjectPool<T> {
     private pool: T[] = [];
     private factory: () => T;
     private resetFn: (obj: T) => void;
+    private maxCapacity: number;
 
-    constructor(factory: () => T, resetFn: (obj: T) => void) {
+    constructor(factory: () => T, resetFn: (obj: T) => void, maxCapacity: number = Infinity) {
         this.factory = factory;
         this.resetFn = resetFn;
+        this.maxCapacity = maxCapacity;
+    }
+
+    prewarm(count: number) {
+        const target = Math.min(count, this.maxCapacity);
+        while (this.pool.length < target) {
+            this.pool.push(this.factory());
+        }
     }
 
     acquire(): T {
@@ -18,11 +27,13 @@ export class ObjectPool<T> {
     }
 
     release(obj: T) {
-        this.pool.push(obj);
+        if (this.pool.length < this.maxCapacity) {
+            this.pool.push(obj);
+        }
     }
 
     clear() {
-        this.pool = [];
+        this.pool.length = 0;
     }
 
     get size(): number {

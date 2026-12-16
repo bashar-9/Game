@@ -24,5 +24,5 @@ export const Speed: Upgrade = {
         const mult = Math.pow(1.15, normal) * Math.pow(1.4, evos);
         return `+${Math.round((mult - 1) * 100)}% Speed`;
     },
-    isMaxed: (p: IPlayer) => Speed.count >= Speed.maxLevel
+    isMaxed: () => Speed.count >= Speed.maxLevel
 };

@@ -1,16 +1,26 @@
-import { BASE_STATS, DIFFICULTY_SETTINGS, CONFIG, POWERUP_DURATIONS } from '../config';
-import { Bullet } from './Bullet';
-import { Enemy } from './enemies/Enemy';
-import { JoystickState, PlayerCallbacks, IPlayer, IEnemy } from './types';
+import { BASE_STATS, DIFFICULTY_SETTINGS, CONFIG } from '../config';
+import {
+    PlayerCallbacks,
+    IPlayer,
+    IEnemy,
+    DashAfterimage,
+    DifficultyMode,
+    PowerupKind
+} from './types';
 import { InputState } from './InputManager';
 import { soundManager } from './SoundManager';
 import { WeaponManager } from './weapons/WeaponManager';
+import { BulletSpawner } from './weapons/Weapon';
+import { SpatialHash } from './SpatialHash';
+import { Wall, resolveWallCollisionsInPlace } from '../maps';
 
-export type PowerupType = 'double_stats' | 'invulnerability' | 'magnet';
+export type PowerupType = PowerupKind;
 
 export class Player implements IPlayer {
     x: number;
     y: number;
+    prevX: number;
+    prevY: number;
     radius: number;
     baseSpeed: number;
     speed: number;
@@ -21,7 +31,6 @@ export class Player implements IPlayer {
     xpToNext: number;
     color: string;
 
-
     attackSpeed: number;
     damage: number;
     projectileCount: number;
@@ -31,6 +40,7 @@ export class Player implements IPlayer {
     pickupRange: number;
     regen: number;
     repulsionLevel: number;
+    ionOrbsLevel: number = 0;
     critChance: number;
     critMultiplier: number;
 
@@ -39,17 +49,18 @@ export class Player implements IPlayer {
     callbacks: PlayerCallbacks;
 
     powerups: Record<PowerupType, number> = {
-        'double_stats': 0,
-        'invulnerability': 0,
-        'magnet': 0
+        double_stats: 0,
+        invulnerability: 0,
+        magnet: 0
     };
     activeMaxDurations: Record<PowerupType, number> = {
-        'double_stats': 900,
-        'invulnerability': 900,
-        'magnet': 900
+        double_stats: 900,
+        invulnerability: 900,
+        magnet: 900
     };
 
     rotation: number;
+    prevRotation: number;
 
     weaponManager: WeaponManager;
 
@@ -57,13 +68,33 @@ export class Player implements IPlayer {
     slowMultiplier: number = 1.0;
     teleportCooldown: number = 0;
     teleportInvincibility: number = 0;
+    speedBoostTimer: number = 0;
+    speedBoostMult: number = 1.45;
+    private boostSoundCooldown: number = 0;
 
+    // Phase Dash properties (seconds)
+    dashActiveTimer: number = 0;
+    dashInvulnTimer: number = 0;
+    dashCooldown: number = 0;
+    readonly dashMaxCooldown: number = 3.2;
+    private dashDirX: number = 1;
+    private dashDirY: number = 0;
+    private dashGhostTimer: number = 0;
+    dashTrail: DashAfterimage[] = [];
+    private readonly afterimagePool: DashAfterimage[] = [];
 
-
-    constructor(canvasWidth: number, canvasHeight: number, diffMode: 'easy' | 'medium' | 'hard', callbacks: PlayerCallbacks) {
-        this.x = canvasWidth / 2;
-        this.y = canvasHeight / 2;
+    constructor(
+        worldWidth: number,
+        worldHeight: number,
+        diffMode: DifficultyMode,
+        callbacks: PlayerCallbacks
+    ) {
+        this.x = worldWidth / 2;
+        this.y = worldHeight / 2;
+        this.prevX = this.x;
+        this.prevY = this.y;
         this.rotation = 0;
+        this.prevRotation = 0;
         this.callbacks = callbacks;
         this.invincibilityTimer = 0;
         this.modifiers = { damage: 0, attackSpeed: 0 };
@@ -82,7 +113,6 @@ export class Player implements IPlayer {
         this.xpToNext = stats.xpToNext;
         this.color = CONFIG.COLORS.primary;
 
-
         this.attackSpeed = stats.attackSpeed;
         this.damage = stats.damage;
         this.projectileCount = stats.projectileCount;
@@ -95,106 +125,207 @@ export class Player implements IPlayer {
         this.critChance = stats.critChance;
         this.critMultiplier = stats.critMultiplier;
 
-        this.weaponManager = new WeaponManager(this);
+        // Pre-allocate dash afterimage pool (max 5 ghosts)
+        for (let i = 0; i < 5; i++) {
+            this.afterimagePool.push({ x: 0, y: 0, rotation: 0, alpha: 0 });
+        }
 
+        this.weaponManager = new WeaponManager(this);
         this.recalculateStats();
     }
 
-    recalculateStats() {
-        // Multiplier from Powerups
-        const powerupMult = this.powerups['double_stats'] > 0 ? 3 : 1;
+    snapshot(): void {
+        this.prevX = this.x;
+        this.prevY = this.y;
+        this.prevRotation = this.rotation;
+    }
 
-        // Damage = (Base + Level) * (1 + Modifiers)
-        const baseDmg = BASE_STATS.player.damage + (this.level - 1); // +1 Base DMG per level
+    recalculateStats(): void {
+        const powerupMult = this.powerups.double_stats > 0 ? 3 : 1;
+
+        const baseDmg = BASE_STATS.player.damage + (this.level - 1);
         this.damage = Math.floor(baseDmg * (1 + this.modifiers.damage) * powerupMult);
 
-        // Attack Speed (Delay) = BaseDelay / (1 + Modifiers)
-        // Cap speed at 15 shots/sec (4 frames at 60fps)
         const newDelay = BASE_STATS.player.attackSpeed / (1 + this.modifiers.attackSpeed);
-        // If Double Stats, Attack Speed Delay is HALVED (Speed Doubled)
         const finalDelay = powerupMult > 1 ? newDelay / 2 : newDelay;
-
         this.attackSpeed = Math.max(4, finalDelay);
 
-        // Pickup Range Magnet
-        const magnetMult = this.powerups['magnet'] > 0 ? 5 : 1;
+        const magnetMult = this.powerups.magnet > 0 ? 5 : 1;
         this.pickupRange = BASE_STATS.player.pickupRange * magnetMult;
     }
 
-    // Hazard effect methods
-    setSlowMultiplier(multiplier: number) {
+    setSlowMultiplier(multiplier: number): void {
         this.slowMultiplier = multiplier;
     }
 
+    applySpeedBoost(multiplier: number = 1.45, durationSec: number = 2.0): void {
+        this.speedBoostMult = multiplier;
+        this.speedBoostTimer = Math.max(this.speedBoostTimer, durationSec);
+        if (this.boostSoundCooldown <= 0) {
+            this.boostSoundCooldown = 0.65;
+            soundManager.play('boost', 'sfx', 0.55);
+            this.callbacks.onCreateParticles(this.x, this.y, 6, '#00f5d4');
+        }
+    }
 
+    triggerDash(moveX?: number, moveY?: number): boolean {
+        if (this.dashCooldown > 0 || this.dashActiveTimer > 0) return false;
 
-    levelUp() {
+        let dx = moveX ?? 0;
+        let dy = moveY ?? 0;
+        const magSq = dx * dx + dy * dy;
+        if (magSq > 0.001) {
+            const mag = Math.sqrt(magSq);
+            dx /= mag;
+            dy /= mag;
+            this.rotation = Math.atan2(dy, dx);
+        } else {
+            dx = Math.cos(this.rotation);
+            dy = Math.sin(this.rotation);
+        }
+
+        this.dashDirX = dx;
+        this.dashDirY = dy;
+        this.dashActiveTimer = 0.18;
+        this.dashInvulnTimer = 0.30; // 0.18s dash + 0.12s grace i-frames
+        this.dashCooldown = this.dashMaxCooldown;
+        this.dashGhostTimer = 0;
+
+        soundManager.play('dash', 'sfx', 0.6);
+        this.callbacks.onCreateParticles(this.x, this.y, 8, '#00f5d4');
+        return true;
+    }
+
+    getDashCooldownPct(): number {
+        if (this.dashCooldown <= 0) return 1;
+        return Math.max(0, Math.min(1, 1 - this.dashCooldown / this.dashMaxCooldown));
+    }
+
+    private spawnDashGhost(): void {
+        if (this.dashTrail.length >= 5) {
+            // Recycle oldest ghost (slot 0)
+            const ghost = this.dashTrail[0];
+            for (let i = 0; i < this.dashTrail.length - 1; i++) {
+                this.dashTrail[i] = this.dashTrail[i + 1];
+            }
+            ghost.x = this.x;
+            ghost.y = this.y;
+            ghost.rotation = this.rotation;
+            ghost.alpha = 0.72;
+            this.dashTrail[this.dashTrail.length - 1] = ghost;
+            return;
+        }
+        const ghost = this.afterimagePool.pop() ?? { x: 0, y: 0, rotation: 0, alpha: 0 };
+        ghost.x = this.x;
+        ghost.y = this.y;
+        ghost.rotation = this.rotation;
+        ghost.alpha = 0.72;
+        this.dashTrail.push(ghost);
+    }
+
+    levelUp(): void {
         this.xp -= this.xpToNext;
         this.level++;
         this.xpToNext = Math.floor(this.xpToNext * 1.19) + 35;
-        this.hp = Math.min(this.hp + (this.maxHp * 0.3), this.maxHp);
+        this.hp = Math.min(this.hp + this.maxHp * 0.3, this.maxHp);
 
         this.recalculateStats();
         this.callbacks.onLevelUp();
     }
 
-    // ... (existing properties)
-    ionOrbsLevel: number = 0;
+    update(
+        input: InputState,
+        spatialHash: SpatialHash<IEnemy>,
+        spawnBullet: BulletSpawner,
+        frameCount: number,
+        worldWidth: number,
+        worldHeight: number,
+        delta: number = 1,
+        walls: Wall[] = []
+    ): void {
+        const dtSec = delta / 60;
 
-
-    // ... (existing helper methods)
-
-    update(input: InputState, enemies: Enemy[], spawnBullet: (x: number, y: number, vx: number, vy: number, damage: number, pierce: number, size: number, isCrit: boolean) => void, frameCount: number, worldWidth: number, worldHeight: number, delta: number = 1, walls: { x: number, y: number, w: number, h: number }[] = []) {
-        // Regen - use accumulator for frame-rate independence
+        // Regen
         if (this.regen > 0 && this.hp < this.maxHp) {
-            // Regen is HP per second, apply delta-scaled amount
             const regenPerFrame = (this.regen / 60) * delta;
             this.hp = Math.min(this.maxHp, this.hp + regenPerFrame);
-            // Only sync stats periodically to avoid spam
-            if (frameCount % 30 === 0) this.syncStats();
         }
 
-        // Decay teleport cooldowns
+        // Decay timers
         if (this.teleportCooldown > 0) this.teleportCooldown -= delta;
         if (this.teleportInvincibility > 0) this.teleportInvincibility -= delta;
+        if (this.invincibilityTimer > 0) this.invincibilityTimer -= delta;
+        if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dtSec);
+        if (this.dashInvulnTimer > 0) this.dashInvulnTimer = Math.max(0, this.dashInvulnTimer - dtSec);
+        if (this.speedBoostTimer > 0) this.speedBoostTimer = Math.max(0, this.speedBoostTimer - dtSec);
+        if (this.boostSoundCooldown > 0) this.boostSoundCooldown = Math.max(0, this.boostSoundCooldown - dtSec);
 
-        // Movement
-        let mx = input.moveX;
-        let my = input.moveY;
+        // Fade dash afterimages (swap-and-pop back to pool)
+        for (let i = this.dashTrail.length - 1; i >= 0; i--) {
+            const ghost = this.dashTrail[i];
+            ghost.alpha -= dtSec * 3.4;
+            if (ghost.alpha <= 0) {
+                const last = this.dashTrail.length - 1;
+                if (i !== last) this.dashTrail[i] = this.dashTrail[last];
+                this.dashTrail.pop();
+                this.afterimagePool.push(ghost);
+            }
+        }
 
-        // Simplify magnitude check since InputManager already normalizes
-        const mag = Math.sqrt(mx * mx + my * my);
-        if (mag > 0) {
-            // Apply slow multiplier from hazard zones
-            const effectiveSpeed = this.speed * this.slowMultiplier;
-            this.x += mx * effectiveSpeed * delta;
-            this.y += my * effectiveSpeed * delta;
+        // Trigger Phase Dash from input
+        if (input.dash) {
+            this.triggerDash(input.moveX, input.moveY);
+        }
 
-            // Clamp to world bounds
+        // Movement (Dash overrides standard velocity)
+        if (this.dashActiveTimer > 0) {
+            this.dashActiveTimer = Math.max(0, this.dashActiveTimer - dtSec);
+            this.dashGhostTimer -= dtSec;
+            if (this.dashGhostTimer <= 0) {
+                this.spawnDashGhost();
+                this.dashGhostTimer = 0.032;
+            }
+
+            const dashSpeed = this.speed * 3.2;
+            this.x += this.dashDirX * dashSpeed * delta;
+            this.y += this.dashDirY * dashSpeed * delta;
+
             this.x = Math.max(this.radius, Math.min(worldWidth - this.radius, this.x));
             this.y = Math.max(this.radius, Math.min(worldHeight - this.radius, this.y));
 
-            // Wall collision resolution
             if (walls.length > 0) {
-                const resolved = this.resolveWallCollisions(this.x, this.y, this.radius, walls);
-                this.x = resolved.x;
-                this.y = resolved.y;
+                resolveWallCollisionsInPlace(this, this.radius, walls);
             }
+        } else {
+            const mx = input.moveX;
+            const my = input.moveY;
+            const magSq = mx * mx + my * my;
+            if (magSq > 0.0001) {
+                const boostMult = this.speedBoostTimer > 0 ? this.speedBoostMult : 1.0;
+                const effectiveSpeed = this.speed * this.slowMultiplier * boostMult;
+                this.x += mx * effectiveSpeed * delta;
+                this.y += my * effectiveSpeed * delta;
 
-            // Update Rotation to face movement
-            // Smooth rotation could be added here, but instant is responsive
-            this.rotation = Math.atan2(my, mx);
+                this.x = Math.max(this.radius, Math.min(worldWidth - this.radius, this.x));
+                this.y = Math.max(this.radius, Math.min(worldHeight - this.radius, this.y));
+
+                if (walls.length > 0) {
+                    resolveWallCollisionsInPlace(this, this.radius, walls);
+                }
+
+                this.rotation = Math.atan2(my, mx);
+            }
         }
 
-        // Weapon System
-        this.weaponManager.update(delta, enemies, frameCount, worldWidth, worldHeight, spawnBullet);
-
-        if (this.invincibilityTimer > 0) this.invincibilityTimer -= delta;
+        // Weapon System (queries SpatialHash)
+        this.weaponManager.update(delta, spatialHash, frameCount, worldWidth, worldHeight, spawnBullet);
 
         // Update Powerups
         let statsChanged = false;
         let hasActivePowerups = false;
-        (Object.keys(this.powerups) as PowerupType[]).forEach(key => {
+        const keys = Object.keys(this.powerups) as PowerupType[];
+        for (let i = 0; i < keys.length; i++) {
+            const key = keys[i];
             if (this.powerups[key] > 0) {
                 hasActivePowerups = true;
                 this.powerups[key] -= delta;
@@ -203,117 +334,84 @@ export class Player implements IPlayer {
                     statsChanged = true;
                 }
             }
-        });
+        }
         if (statsChanged) {
             this.recalculateStats();
-            // Sync immediately on expiry to hide UI
             this.callbacks.onUpdateActivePowerups({ ...this.powerups }, { ...this.activeMaxDurations });
         } else if (hasActivePowerups && frameCount % 30 === 0) {
-            // Sync every ~0.5s to update durations for blinking effect
             this.callbacks.onUpdateActivePowerups({ ...this.powerups }, { ...this.activeMaxDurations });
         }
     }
 
-    findNearestEnemy(enemies: IEnemy[], canvasWidth: number, canvasHeight: number): IEnemy | null {
-        let nearest = null;
-        let minDist = Infinity;
-        for (const e of enemies) {
-            // Ignore enemies that are outside the visible canvas (spawn buffer)
-            if (e.x < 0 || e.x > canvasWidth || e.y < 0 || e.y > canvasHeight) continue;
-
-            const d = Math.hypot(e.x - this.x, e.y - this.y);
-            if (d < minDist && d < 650) {
-                minDist = d;
+    findNearestEnemy(enemies: IEnemy[]): IEnemy | null {
+        let nearest: IEnemy | null = null;
+        let minDistSq = 650 * 650;
+        for (let i = 0; i < enemies.length; i++) {
+            const e = enemies[i];
+            if (e.hp <= 0) continue;
+            const dx = e.x - this.x;
+            const dy = e.y - this.y;
+            const dSq = dx * dx + dy * dy;
+            if (dSq < minDistSq) {
+                minDistSq = dSq;
                 nearest = e;
             }
         }
         return nearest;
     }
 
-    // Wall collision resolution helper
-    resolveWallCollisions(cx: number, cy: number, radius: number, walls: { x: number, y: number, w: number, h: number }[]): { x: number; y: number } {
-        let x = cx;
-        let y = cy;
-
-        for (const wall of walls) {
-            // Find closest point on rectangle to circle center
-            const closestX = Math.max(wall.x, Math.min(x, wall.x + wall.w));
-            const closestY = Math.max(wall.y, Math.min(y, wall.y + wall.h));
-
-            const dx = x - closestX;
-            const dy = y - closestY;
-            const distSq = dx * dx + dy * dy;
-
-            if (distSq < radius * radius) {
-                const dist = Math.sqrt(distSq);
-                if (dist === 0) {
-                    // Circle center is inside rectangle - push out horizontally
-                    x += radius;
-                } else {
-                    const depth = radius - dist;
-                    x += (dx / dist) * depth;
-                    y += (dy / dist) * depth;
-                }
-            }
-        }
-
-        return { x, y };
-    }
-
-
-
-
-
-    gainXp(amount: number) {
+    gainXp(amount: number): void {
         this.xp += amount;
-        if (this.xp >= this.xpToNext) this.levelUp();
-        this.syncStats();
+        if (this.xp >= this.xpToNext) {
+            this.levelUp();
+        }
     }
 
-    takeDamage(amount: number) {
+    takeDamage(amount: number): void {
+        if (this.hp <= 0) return;
         if (this.invincibilityTimer > 0) return;
-        if (this.powerups['invulnerability'] > 0) return;
-        if (this.teleportInvincibility > 0) return; // Immunity after teleport
-
-        this.hp -= amount;
-        this.invincibilityTimer = 60; // 1s Immunity
-        soundManager.play('damage', 'sfx', 0.4);
-        this.callbacks.onCreateParticles(this.x, this.y, 5, CONFIG.COLORS.danger);
-        this.syncStats();
-        this.syncStats();
-        if (this.hp <= 0) this.callbacks.onGameOver();
-    }
-
-    // Hazard damage - DOT that doesn't grant invincibility
-    takeHazardDamage(amount: number) {
-        if (this.powerups['invulnerability'] > 0) return;
+        if (this.dashInvulnTimer > 0) return;
+        if (this.powerups.invulnerability > 0) return;
         if (this.teleportInvincibility > 0) return;
 
-        this.hp -= amount;
+        this.hp = Math.max(0, this.hp - amount);
+        this.invincibilityTimer = 60;
+        soundManager.play('damage', 'sfx', 0.4);
+        this.callbacks.onCreateParticles(this.x, this.y, 6, CONFIG.COLORS.danger);
+        this.callbacks.onPlayerDamaged?.();
         this.syncStats();
-        if (this.hp <= 0) this.callbacks.onGameOver();
+        if (this.hp <= 0) {
+            this.callbacks.onGameOver();
+        }
     }
 
-    applyPowerup(type: PowerupType, durationFrames: number) {
+    takeHazardDamage(amount: number): void {
+        if (this.hp <= 0) return;
+        if (this.dashInvulnTimer > 0) return;
+        if (this.powerups.invulnerability > 0) return;
+        if (this.teleportInvincibility > 0) return;
+
+        this.hp = Math.max(0, this.hp - amount);
+        if (this.hp <= 0) {
+            this.syncStats();
+            this.callbacks.onGameOver();
+        }
+    }
+
+    applyPowerup(type: PowerupType, durationFrames: number): void {
         this.powerups[type] = durationFrames;
         this.activeMaxDurations[type] = durationFrames;
         this.recalculateStats();
-
-        // Helper: Restore full HP on any powerup? Or just invulnerability?
-        // User didn't ask, but Invulnerability usually implies safety.
-
-        // Visual Effect
-        this.callbacks.onCreateParticles(this.x, this.y, 20, '#ffffff');
+        this.callbacks.onUpdateActivePowerups({ ...this.powerups }, { ...this.activeMaxDurations });
+        this.callbacks.onCreateParticles(this.x, this.y, 18, '#ffffff');
     }
 
-    syncStats() {
+    syncStats(): void {
         this.callbacks.onUpdateStats(this.hp, this.maxHp, this.xp, this.xpToNext, this.level, this.damage);
         this.callbacks.onUpdateActivePowerups({ ...this.powerups }, { ...this.activeMaxDurations });
     }
 
     hasInvulnerabilityShield(): boolean {
-        return this.powerups['invulnerability'] > 0;
+        return this.powerups.invulnerability > 0;
     }
-
-
 }

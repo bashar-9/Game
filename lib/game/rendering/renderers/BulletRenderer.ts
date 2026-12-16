@@ -1,50 +1,117 @@
+import { spriteManager } from '../../AssetCache';
 import { Bullet } from '../../Bullet';
-import { createNeonSprite, CACHED_SPRITES } from '../../AssetCache';
-import { CONFIG } from '../../../config';
+import { Camera } from '../../Camera';
+import { EnemyBullet } from '../../types';
 
 export class BulletRenderer {
-    static CACHE_SIZE = 32;
-    static CACHE_HALF = 16;
-    static BASE_GEN_RADIUS = 5;
+    static drawPlayerBullets(
+        ctx: CanvasRenderingContext2D,
+        bullets: Bullet[],
+        alpha: number,
+        camera: Camera,
+        dpr: number,
+        camX: number,
+        camY: number
+    ): void {
+        const len = bullets.length;
+        if (len === 0) return;
 
-    static getSprite(bullet: Bullet): HTMLCanvasElement {
-        const key = bullet.isCrit ? 'bullet_crit' : 'bullet_standard';
-        if (CACHED_SPRITES[key]) return CACHED_SPRITES[key];
+        const standardSprite = spriteManager.get('bullet_player');
+        const critSprite = spriteManager.get('bullet_crit');
+        let touchedTransform = false;
 
-        const size = BulletRenderer.CACHE_SIZE;
-        const half = BulletRenderer.CACHE_HALF;
-        const r = BulletRenderer.BASE_GEN_RADIUS;
+        for (let i = 0; i < len; i++) {
+            const b = bullets[i];
+            const bx = b.prevX + (b.x - b.prevX) * alpha;
+            const by = b.prevY + (b.y - b.prevY) * alpha;
 
-        CACHED_SPRITES[key] = createNeonSprite(size, size, (ctx, w, h) => {
-            ctx.translate(half, half);
-
-            ctx.fillStyle = CONFIG.COLORS.bullet;
-            ctx.shadowBlur = 8;
-            ctx.shadowColor = CONFIG.COLORS.bulletShadow;
-            if (bullet.isCrit) {
-                ctx.fillStyle = '#ffeeaa'; // lighter gold
-                ctx.shadowColor = '#d4af37'; // gold shadow
-                ctx.shadowBlur = 12;
+            if (!camera.isCircleVisible(bx, by, b.radius, 24)) {
+                continue;
             }
 
-            ctx.beginPath();
-            ctx.arc(0, 0, r, 0, Math.PI * 2);
-            ctx.fill();
-        });
+            const sprite = b.isCrit ? critSprite : standardSprite;
+            const drawSize = Math.max(12, Math.round(b.radius * 3.2));
+            const halfSize = drawSize * 0.5;
+            const angle = Math.atan2(b.vy, b.vx);
+            const cos = Math.cos(angle);
+            const sin = Math.sin(angle);
 
-        return CACHED_SPRITES[key];
+            ctx.setTransform(
+                dpr * cos,
+                dpr * sin,
+                -dpr * sin,
+                dpr * cos,
+                dpr * (bx - camX),
+                dpr * (by - camY)
+            );
+            ctx.drawImage(sprite, -halfSize, -halfSize, drawSize, drawSize);
+            touchedTransform = true;
+        }
+
+        if (touchedTransform) {
+            ctx.setTransform(dpr, 0, 0, dpr, -camX * dpr, -camY * dpr);
+        }
     }
 
-    static draw(ctx: CanvasRenderingContext2D, bullet: Bullet) {
-        const sprite = BulletRenderer.getSprite(bullet);
+    static drawEnemyBullets(
+        ctx: CanvasRenderingContext2D,
+        enemyBullets: EnemyBullet[],
+        alpha: number,
+        camera: Camera,
+        dpr: number,
+        camX: number,
+        camY: number
+    ): void {
+        const len = enemyBullets.length;
+        if (len === 0) return;
 
-        // Scale logic: cache is built for radius 5.
-        // If radius is 10, scale=2.
-        const scale = bullet.radius / BulletRenderer.BASE_GEN_RADIUS;
+        const enemySprite = spriteManager.get('bullet_enemy');
+        let touchedTransform = false;
 
-        const size = BulletRenderer.CACHE_SIZE * scale;
-        const offset = BulletRenderer.CACHE_HALF * scale;
+        for (let i = 0; i < len; i++) {
+            const b = enemyBullets[i];
+            const bx = b.prevX + (b.x - b.prevX) * alpha;
+            const by = b.prevY + (b.y - b.prevY) * alpha;
 
-        ctx.drawImage(sprite, bullet.x - offset, bullet.y - offset, size, size);
+            if (!camera.isCircleVisible(bx, by, b.radius, 24)) {
+                continue;
+            }
+
+            const drawSize = Math.max(14, Math.round(b.radius * 2.8));
+            const halfSize = drawSize * 0.5;
+            const angle = Math.atan2(b.vy, b.vx);
+            const cos = Math.cos(angle);
+            const sin = Math.sin(angle);
+
+            ctx.setTransform(
+                dpr * cos,
+                dpr * sin,
+                -dpr * sin,
+                dpr * cos,
+                dpr * (bx - camX),
+                dpr * (by - camY)
+            );
+            ctx.drawImage(enemySprite, -halfSize, -halfSize, drawSize, drawSize);
+            touchedTransform = true;
+        }
+
+        if (touchedTransform) {
+            ctx.setTransform(dpr, 0, 0, dpr, -camX * dpr, -camY * dpr);
+        }
+    }
+
+    static draw(ctx: CanvasRenderingContext2D, bullet: Bullet, alpha: number = 1): void {
+        const bx = bullet.prevX + (bullet.x - bullet.prevX) * alpha;
+        const by = bullet.prevY + (bullet.y - bullet.prevY) * alpha;
+        const sprite = spriteManager.get(bullet.isCrit ? 'bullet_crit' : 'bullet_player');
+        const drawSize = Math.max(12, Math.round(bullet.radius * 3.2));
+        const halfSize = drawSize * 0.5;
+        const angle = Math.atan2(bullet.vy, bullet.vx);
+
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.rotate(angle);
+        ctx.drawImage(sprite, -halfSize, -halfSize, drawSize, drawSize);
+        ctx.restore();
     }
 }

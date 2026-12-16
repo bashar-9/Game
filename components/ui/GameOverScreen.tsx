@@ -1,98 +1,146 @@
 'use client';
 
+import { useState } from 'react';
 import { useGameStore } from '@/store/useGameStore';
 import { formatTime } from '@/lib/utils';
-import { RotateCw, Home, ArrowUpCircle } from 'lucide-react';
+import { RotateCw, ArrowUpCircle } from 'lucide-react';
 import { GameIcon } from './GameIcons';
 import { usePowerUpProgressionStore } from '@/store/PowerUpProgressionStore';
-import { useState } from 'react';
 import PowerUpUpgradeScreen from './PowerUpUpgradeScreen';
 import { KILLS_PER_POINT } from '@/lib/config';
 
 interface GameOverScreenProps {
-    onRestart: () => void;
+  onRestart: () => void;
 }
 
 export default function GameOverScreen({ onRestart }: GameOverScreenProps) {
-    const { time, killCount, level, damage } = useGameStore();
-    const [showUpgradeScreen, setShowUpgradeScreen] = useState(false);
+  const time = useGameStore((s) => s.time);
+  const killCount = useGameStore((s) => s.killCount);
+  const level = useGameStore((s) => s.level);
+  const damage = useGameStore((s) => s.damage);
+  const wave = useGameStore((s) => s.wave);
+  const waveName = useGameStore((s) => s.waveName);
+  const bossesDefeated = useGameStore((s) => s.bossesDefeated);
 
-    // Points calculation roughly matches store logic (just for display)
-    const pointsEarned = Number((killCount / KILLS_PER_POINT).toFixed(2));
-    const availablePoints = usePowerUpProgressionStore((state) => state.getAvailablePoints());
+  const [showUpgradeScreen, setShowUpgradeScreen] = useState(false);
 
-    return (
-        <div className="fixed inset-0 flex items-center justify-center bg-gradient-to-br from-red-950/95 via-black/95 to-red-950/95 backdrop-blur-xl z-50">
-            {/* Ambient glow effects */}
-            <div className="absolute inset-0 overflow-hidden pointer-events-none">
-                <div className="absolute top-1/3 left-1/3 w-96 h-96 bg-[#ff0055]/10 rounded-full blur-[120px]" />
-                <div className="absolute bottom-1/3 right-1/3 w-64 h-64 bg-[#ff0055]/5 rounded-full blur-[100px]" />
-            </div>
+  const pointsEarned = Number((killCount / KILLS_PER_POINT).toFixed(2));
+  const totalLifetimeKills = usePowerUpProgressionStore((s) => s.totalLifetimeKills);
+  const spentPoints = usePowerUpProgressionStore((s) => s.spentPoints);
+  const availablePoints = Math.max(
+    0,
+    Math.floor(totalLifetimeKills / KILLS_PER_POINT) - spentPoints
+  );
 
-            <div className="relative z-10 bg-gradient-to-br from-white/[0.08] to-white/[0.02] backdrop-blur-md border border-[#ff0055]/30 p-4 sm:p-8 md:p-12 rounded-2xl shadow-2xl text-center max-w-xl w-full mx-4 animate-in fade-in zoom-in duration-300 overflow-hidden">
-                {/* Corner accents */}
-                <div className="absolute top-0 left-0 w-24 h-24 bg-[#ff0055]/20 blur-3xl" />
-                <div className="absolute bottom-0 right-0 w-24 h-24 bg-[#ff0055]/20 blur-3xl" />
-
-                {/* Header */}
-                <div className="mb-4 sm:mb-8">
-                    <h2 className="text-2xl sm:text-4xl md:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-[#ff0055] via-[#ff3377] to-[#ff0055] mb-1 sm:mb-2 tracking-tighter">
-                        SYSTEM_HALTED
-                    </h2>
-                    <p className="text-white/40 text-[10px] sm:text-xs md:text-sm uppercase tracking-[0.2em] sm:tracking-[0.3em]">CORE_DUMP_COMPLETE</p>
-                </div>
-
-                {/* Stats Grid */}
-                <div className="grid grid-cols-2 gap-2 sm:gap-3 mb-4 sm:mb-6">
-                    <StatCard label="TIME" value={formatTime(time)} icon="timer" />
-                    <StatCard label="VERSION" value={level.toString()} icon="io_accelerator" />
-                    <StatCard label="DELETIONS" value={killCount.toString()} icon="skull" />
-                    <StatCard label="DAMAGE" value={damage.toString()} icon="fire" />
-                </div>
-
-                {/* Buttons - equal height, side by side */}
-                <div className="flex gap-3">
-                    <button
-                        onClick={() => setShowUpgradeScreen(true)}
-                        className="flex-1 py-4 bg-white/10 hover:bg-white/20 rounded-xl font-bold uppercase tracking-wider transition-colors flex items-center justify-center gap-2 border border-white/10"
-                    >
-                        <ArrowUpCircle className="w-5 h-5 text-[#ffee00]" />
-                        <span className="text-white text-sm sm:text-base">UPGRADES</span>
-                        {availablePoints > 0 && <span className="bg-[#ffee00] text-black text-[10px] px-1.5 py-0.5 rounded-full font-black">{availablePoints}</span>}
-                    </button>
-
-                    <button
-                        onClick={onRestart}
-                        className="flex-[1.5] py-4 bg-[#00ffcc] hover:bg-[#00ffd5] text-black rounded-xl font-black text-base sm:text-lg uppercase tracking-wider hover:shadow-[0_0_30px_rgba(0,255,204,0.4)] transition-all duration-300 flex items-center justify-center gap-2"
-                    >
-                        <RotateCw className="w-5 h-5" />
-                        REBOOT_SYSTEM
-                    </button>
-                </div>
-
-                {/* Kill Points Summary */}
-                <div className="mt-4 sm:mt-6 text-center">
-                    <p className="text-white/30 text-[10px] sm:text-xs uppercase tracking-widest">PROGRESSION EARNED</p>
-                    <div className="text-[#ffee00] font-mono text-xs sm:text-sm mt-1">
-                        +{pointsEarned} POINTS ({killCount} Kills)
-                    </div>
-                </div>
-            </div>
-
-            {/* Render PowerUpUpgradeScreen OUTSIDE the card container */}
-            {showUpgradeScreen && (
-                <PowerUpUpgradeScreen onClose={() => setShowUpgradeScreen(false)} />
-            )}
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0b0e14]/94 p-3 sm:p-5 overflow-y-auto custom-scrollbar">
+      <div className="pixel-panel border-[#ff2a6d] bg-[#0f141e] p-5 sm:p-8 text-center max-w-2xl w-full animate-pixel-in">
+        {/* Header */}
+        <div className="mb-5 border-b-2 border-[#334155] pb-4">
+          <h2 className="font-pixel text-2xl sm:text-4xl text-[#ff2a6d] pixel-title-shadow tracking-wide">
+            SYSTEM HALTED
+          </h2>
+          <p className="text-slate-400 text-[10px] sm:text-xs mt-2 uppercase tracking-[0.25em] font-bold">
+            CORE_DUMP_COMPLETE
+          </p>
         </div>
-    );
+
+        {/* Stats Grid */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3 mb-5">
+          <StatCard label="TIME SURVIVED" value={formatTime(time)} icon="timer" accent="text-[#00f5d4]" />
+          <StatCard
+            label="WAVE REACHED"
+            value={`W${wave}`}
+            subtext={waveName}
+            icon="rng_exploit"
+            accent="text-[#ffb703]"
+          />
+          <StatCard
+            label="BOSSES DEFEATED"
+            value={bossesDefeated.toString()}
+            icon="overclock"
+            accent="text-[#ff2a6d]"
+          />
+          <StatCard label="VERSION (LVL)" value={`VER.${level}`} icon="io_accelerator" accent="text-[#ffb703]" />
+          <StatCard label="DELETIONS" value={killCount.toLocaleString()} icon="skull" accent="text-[#ff2a6d]" />
+          <StatCard label="DAMAGE" value={Math.floor(damage).toLocaleString()} icon="fire" accent="text-slate-100" />
+        </div>
+
+        {/* Progression Points */}
+        <div className="pixel-panel-sm bg-[#0b0e14] border-[#ffb703] p-3 mb-5">
+          <p className="text-slate-400 text-[10px] uppercase tracking-widest font-bold">
+            PROGRESSION EARNED
+          </p>
+          <div className="text-[#ffb703] font-pixel text-xs sm:text-sm mt-1">
+            +{pointsEarned} POINTS ({killCount.toLocaleString()} KILLS)
+          </div>
+        </div>
+
+        {/* Actions */}
+        <div className="flex flex-col sm:flex-row gap-3">
+          <button
+            id="btn-gameover-upgrades"
+            type="button"
+            aria-label="Open Firmware Mods Upgrades"
+            onClick={() => setShowUpgradeScreen(true)}
+            className="pixel-btn flex-1 py-3.5 px-4 bg-[#121722] border-[#ffb703] text-[#ffb703] hover:bg-[#1a2234] font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2"
+          >
+            <ArrowUpCircle className="w-4 h-4 shrink-0" />
+            <span>FIRMWARE MODS</span>
+            {availablePoints > 0 && (
+              <span className="bg-[#ffb703] text-[#0b0e14] text-[10px] px-1.5 py-0.5 font-black">
+                {availablePoints}
+              </span>
+            )}
+          </button>
+
+          <button
+            id="btn-reboot"
+            type="button"
+            aria-label="Reboot System and Return to Title Screen"
+            onClick={onRestart}
+            className="pixel-btn flex-[1.4] py-3.5 px-5 bg-[#00f5d4] border-[#00f5d4] text-[#0b0e14] hover:bg-[#47ffea] font-pixel text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-2"
+          >
+            <RotateCw className="w-4 h-4 shrink-0" />
+            <span>REBOOT SYSTEM</span>
+          </button>
+        </div>
+      </div>
+
+      {showUpgradeScreen && (
+        <PowerUpUpgradeScreen onClose={() => setShowUpgradeScreen(false)} />
+      )}
+    </div>
+  );
 }
 
-function StatCard({ label, value, icon }: { label: string; value: string; icon: string }) {
-    return (
-        <div className="flex flex-col items-center p-4 rounded-xl bg-gradient-to-br from-white/[0.06] to-white/[0.02] border border-white/5">
-            <span className="text-lg mb-1"><GameIcon id={icon} size={20} /></span>
-            <span className="text-white/40 text-[9px] uppercase tracking-wider font-medium">{label}</span>
-            <span className="text-[#ff0055] text-xl md:text-2xl font-mono font-bold">{value}</span>
-        </div>
-    );
+function StatCard({
+  label,
+  value,
+  subtext,
+  icon,
+  accent,
+}: {
+  label: string;
+  value: string;
+  subtext?: string;
+  icon: string;
+  accent: string;
+}) {
+  return (
+    <div className="pixel-panel-sm bg-[#0b0e14] border-[#334155] p-3 flex flex-col items-center justify-center gap-1">
+      <GameIcon id={icon} size={20} />
+      <span className="text-slate-400 text-[9px] uppercase tracking-wider font-bold mt-0.5">
+        {label}
+      </span>
+      <span className={`${accent} text-lg sm:text-xl font-mono font-bold tabular-nums`}>
+        {value}
+      </span>
+      {subtext && (
+        <span className="text-[9px] text-slate-300 uppercase tracking-wider truncate max-w-full">
+          {subtext}
+        </span>
+      )}
+    </div>
+  );
 }

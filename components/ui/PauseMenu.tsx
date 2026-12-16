@@ -1,72 +1,203 @@
 'use client';
 
-import { Button } from './Button';
+import { useState, useEffect } from 'react';
+import { Volume2, VolumeX, Music, Speaker, Monitor } from 'lucide-react';
 import { StatsDisplay } from './StatsDisplay';
+import { soundManager, AudioCategory } from '@/lib/game/SoundManager';
+import { cn } from '@/lib/utils';
 
 interface PauseMenuProps {
-    onResume: () => void;
-    onQuit: () => void;
+  onResume: () => void;
+  onQuit: () => void;
+  crtEnabled: boolean;
+  onToggleCrt: () => void;
 }
 
-import { useEffect } from 'react';
-import { soundManager } from '@/lib/game/SoundManager';
+const MIXER_CHANNELS: Array<{
+  cat: AudioCategory;
+  label: string;
+  icon: typeof Volume2;
+}> = [
+  { cat: 'master', label: 'MASTER', icon: Volume2 },
+  { cat: 'music', label: 'MUSIC', icon: Music },
+  { cat: 'sfx', label: 'SFX', icon: Speaker },
+];
 
-export default function PauseMenu({ onResume, onQuit }: PauseMenuProps) {
-    useEffect(() => {
-        soundManager.play('menu_open', 'ui');
-    }, []);
-    return (
-        <div className="fixed inset-0 flex items-center justify-center bg-gradient-to-br from-black/90 via-slate-900/90 to-black/90 backdrop-blur-xl z-50 p-4">
-            {/* Ambient glow effects */}
-            <div className="absolute inset-0 overflow-hidden pointer-events-none">
-                <div className="absolute top-1/3 left-1/4 w-64 h-64 bg-[#00ffcc]/10 rounded-full blur-[80px]" />
-                <div className="absolute bottom-1/3 right-1/4 w-64 h-64 bg-[#ff0055]/10 rounded-full blur-[80px]" />
-            </div>
+export default function PauseMenu({
+  onResume,
+  onQuit,
+  crtEnabled,
+  onToggleCrt,
+}: PauseMenuProps) {
+  const [volumes, setVolumes] = useState<Record<AudioCategory, number>>(() => ({
+    master: soundManager.getChannelState('master').volume,
+    music: soundManager.getChannelState('music').volume,
+    sfx: soundManager.getChannelState('sfx').volume,
+    ui: soundManager.getChannelState('ui').volume,
+  }));
 
-            <div className="relative z-10 bg-gradient-to-br from-white/[0.08] to-white/[0.02] backdrop-blur-md border border-white/10 rounded-2xl shadow-2xl text-center w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
-                {/* Header */}
-                <div className="p-5 md:p-6 shrink-0 border-b border-white/5 bg-white/[0.02]">
-                    <div className="flex items-center justify-center gap-3">
-                        <div className="w-3 h-3 bg-[#ffee00] rounded-full animate-pulse shadow-[0_0_10px_rgba(255,238,0,0.5)]" />
-                        <h2 className="text-2xl md:text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-white via-white to-white/70 tracking-wider">
-                            PROCESS_HALTED
-                        </h2>
-                        <div className="w-3 h-3 bg-[#ffee00] rounded-full animate-pulse shadow-[0_0_10px_rgba(255,238,0,0.5)]" />
-                    </div>
-                    <p className="text-white/40 text-xs mt-1 tracking-widest uppercase">System State</p>
-                </div>
+  const [mutes, setMutes] = useState<Record<AudioCategory, boolean>>(() => ({
+    master: soundManager.getChannelState('master').muted,
+    music: soundManager.getChannelState('music').muted,
+    sfx: soundManager.getChannelState('sfx').muted,
+    ui: soundManager.getChannelState('ui').muted,
+  }));
 
-                {/* Stats Content */}
-                <div className="flex-1 overflow-y-auto px-5 md:px-6 py-4 custom-scrollbar">
-                    <StatsDisplay />
-                </div>
+  useEffect(() => {
+    soundManager.play('menu_open', 'ui');
+  }, []);
 
-                {/* Buttons */}
-                <div className="p-4 md:p-5 flex flex-row gap-3 shrink-0 border-t border-white/5 bg-white/[0.02]">
-                    {/* Abort - Left */}
-                    <button
-                        onClick={onQuit}
-                        className="py-2.5 md:py-3 px-5 rounded-lg font-bold uppercase tracking-wider text-xs
-                            bg-[#ff0055]/10 border-2 border-[#ff0055]/40 text-[#ff0055]
-                            hover:bg-[#ff0055]/20 hover:border-[#ff0055] hover:shadow-[0_0_20px_rgba(255,0,85,0.3)]
-                            transition-all duration-300 flex items-center justify-center gap-1.5"
-                    >
-                        <span>✕</span> Abort
-                    </button>
-                    {/* Resume - Right */}
-                    <button
-                        onClick={onResume}
-                        className="group relative flex-1 py-2.5 md:py-3 rounded-lg font-bold text-sm md:text-base uppercase tracking-wider overflow-hidden
-                            bg-gradient-to-r from-[#00ffcc] to-[#00ddaa] border-2 border-[#00ffcc]/50
-                            hover:shadow-[0_0_30px_rgba(0,255,204,0.4)] hover:border-[#00ffcc]
-                            transition-all duration-300"
-                    >
-                        <span className="relative z-10 text-black font-black flex items-center justify-center gap-2">
-                            <span>▶</span> RESUME
-                        </span>
-                    </button>
-                </div>
-            </div>
+  const handleVolumeChange = (cat: AudioCategory, val: number) => {
+    const clamped = Math.max(0, Math.min(1, Number(val.toFixed(2))));
+    setVolumes((prev) => ({ ...prev, [cat]: clamped }));
+    soundManager.setVolume(cat, clamped);
+  };
+
+  const handleMuteToggle = (cat: AudioCategory) => {
+    const isMuted = soundManager.toggleMute(cat);
+    setMutes((prev) => ({ ...prev, [cat]: isMuted }));
+    window.dispatchEvent(new Event('audio-channel-change'));
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0b0e14]/90 p-3 sm:p-5">
+      <div className="pixel-panel w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden bg-[#0f141e]">
+        {/* Header */}
+        <div className="px-5 py-4 shrink-0 border-b-2 border-[#334155] bg-[#121722] flex items-center justify-between gap-4">
+          <div>
+            <h2 className="font-pixel text-base sm:text-xl text-[#ffb703] pixel-text-shadow">
+              PROCESS HALTED
+            </h2>
+            <p className="text-slate-400 text-[10px] sm:text-xs mt-1 uppercase tracking-widest">
+              System Snapshot &amp; Audio Controls
+            </p>
+          </div>
+
+          {/* CRT Toggle */}
+          <button
+            id="btn-toggle-crt"
+            type="button"
+            aria-label="Toggle CRT Scanlines"
+            aria-pressed={crtEnabled}
+            onClick={onToggleCrt}
+            className={cn(
+              'pixel-btn px-3 py-2 flex items-center gap-2 text-xs font-bold uppercase',
+              crtEnabled
+                ? 'bg-[#0f141e] border-[#00f5d4] text-[#00f5d4]'
+                : 'bg-[#0b0e14] border-[#334155] text-slate-400'
+            )}
+          >
+            <Monitor className="w-4 h-4 shrink-0" />
+            <span>CRT</span>
+            <span
+              className={cn(
+                'px-1.5 py-0.5 text-[10px] font-black',
+                crtEnabled
+                  ? 'bg-[#00f5d4] text-[#0b0e14]'
+                  : 'bg-[#1e293b] text-slate-400'
+              )}
+            >
+              {crtEnabled ? 'ON' : 'OFF'}
+            </span>
+          </button>
         </div>
-    );
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-5 custom-scrollbar">
+          {/* Inline Audio Mixer */}
+          <section className="pixel-panel-sm p-3.5 bg-[#0b0e14] border-[#334155]">
+            <h3 className="font-pixel text-[10px] text-[#00f5d4] mb-3 uppercase">
+              AUDIO MIXER
+            </h3>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {MIXER_CHANNELS.map(({ cat, label, icon: Icon }) => {
+                const isMuted = mutes[cat];
+                const vol = volumes[cat];
+                return (
+                  <div
+                    key={cat}
+                    className="bg-[#0f141e] border border-[#1e293b] p-2.5 flex flex-col gap-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor={`slider-audio-${cat}`}
+                        className="flex items-center gap-1.5 text-[11px] font-bold text-slate-200 uppercase"
+                      >
+                        <Icon className="w-3.5 h-3.5 text-[#00f5d4]" />
+                        <span>{label}</span>
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-mono font-bold text-[#ffb703] tabular-nums">
+                          {isMuted ? 'MUTE' : `${Math.round(vol * 100)}%`}
+                        </span>
+                        <button
+                          id={`btn-mute-${cat}`}
+                          type="button"
+                          aria-label={isMuted ? `Unmute ${label}` : `Mute ${label}`}
+                          aria-pressed={isMuted}
+                          onClick={() => handleMuteToggle(cat)}
+                          className={cn(
+                            'p-1 border text-xs cursor-pointer',
+                            isMuted
+                              ? 'bg-[#ff2a6d]/20 border-[#ff2a6d] text-[#ff2a6d]'
+                              : 'bg-[#121722] border-[#334155] text-[#00f5d4]'
+                          )}
+                        >
+                          {isMuted ? (
+                            <VolumeX className="w-3.5 h-3.5" />
+                          ) : (
+                            <Volume2 className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    <input
+                      id={`slider-audio-${cat}`}
+                      type="range"
+                      min="0"
+                      max="1"
+                      step="0.05"
+                      value={vol}
+                      aria-label={`${label} Volume`}
+                      onChange={(e) =>
+                        handleVolumeChange(cat, parseFloat(e.target.value))
+                      }
+                      className="pixel-slider w-full"
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          <StatsDisplay />
+        </div>
+
+        {/* Footer Actions */}
+        <div className="p-4 shrink-0 border-t-2 border-[#334155] bg-[#121722] flex flex-row gap-3">
+          <button
+            id="btn-abort"
+            type="button"
+            aria-label="Abort Run and Return to Menu"
+            onClick={onQuit}
+            className="pixel-btn px-5 py-3 bg-[#1a0c12] border-[#ff2a6d] text-[#ff2a6d] hover:bg-[#ff2a6d] hover:text-white font-pixel text-[10px] sm:text-xs uppercase"
+          >
+            ✕ ABORT
+          </button>
+
+          <button
+            id="btn-resume"
+            type="button"
+            aria-label="Resume Game"
+            onClick={onResume}
+            className="pixel-btn flex-1 py-3 px-5 bg-[#00f5d4] border-[#00f5d4] text-[#0b0e14] hover:bg-[#47ffea] font-pixel text-xs sm:text-sm uppercase flex items-center justify-center gap-2"
+          >
+            <span>▶</span>
+            <span>RESUME [ESC]</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }

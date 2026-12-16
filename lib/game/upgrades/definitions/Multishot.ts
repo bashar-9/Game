@@ -15,5 +15,5 @@ export const Multishot: Upgrade = {
     evoDesc: 'EVOLUTION: +2 Projectiles instantly.',
     evoApply: (p: IPlayer) => p.projectileCount += 2,
     getCurrentStat: (c) => `+${c + Math.floor(c / 5)} Proj`,
-    isMaxed: (p: IPlayer) => Multishot.count >= Multishot.maxLevel
+    isMaxed: () => Multishot.count >= Multishot.maxLevel
 };

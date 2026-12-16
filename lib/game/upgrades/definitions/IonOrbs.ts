@@ -22,5 +22,5 @@ export const IonOrbs: Upgrade = {
         p.ionOrbsLevel += 5;
     },
     getCurrentStat: (c) => `Level ${c}`,
-    isMaxed: (p: IPlayer) => IonOrbs.count >= IonOrbs.maxLevel
+    isMaxed: () => IonOrbs.count >= IonOrbs.maxLevel
 };

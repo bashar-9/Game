@@ -51,7 +51,6 @@ export const usePowerUpProgressionStore = create<PowerUpProgressionState>()(
                 const state = get();
                 const currentLevel = state.powerUpLevels[type];
                 if (currentLevel >= MAX_POWERUP_LEVEL) return 999999;
-                // Cost index is equal to current level (e.g. if Level 1, cost is index 1 which is for 1->2)
                 return POWERUP_UPGRADE_COSTS[currentLevel] || 999999;
             },
 
@@ -77,7 +76,7 @@ export const usePowerUpProgressionStore = create<PowerUpProgressionState>()(
                 const state = get();
                 const level = state.powerUpLevels[type];
                 const base = BASE_POWERUP_DURATIONS[type];
-                if (!base) return 0; // drop_rate has no duration
+                if (!base) return 0;
                 const bonus = (level - 1) * POWERUP_DURATION_PER_LEVEL;
                 return base + bonus;
             },
@@ -85,7 +84,6 @@ export const usePowerUpProgressionStore = create<PowerUpProgressionState>()(
             getDropRateMultiplier: () => {
                 const state = get();
                 const level = state.powerUpLevels['drop_rate'];
-                // +10% per level, so level 1 = 1.0x, level 2 = 1.1x, level 10 = 1.9x
                 return 1 + (level - 1) * 0.10;
             },
 
@@ -101,20 +99,26 @@ export const usePowerUpProgressionStore = create<PowerUpProgressionState>()(
             })
         }),
         {
-            name: 'void_swarm_progression', // unique name for localStorage key
+            name: 'void_swarm_progression',
             storage: createJSONStorage(() => localStorage),
-            version: 2, // Bump version to trigger migration
-            migrate: (persistedState: any, version: number) => {
-                if (version < 2) {
-                    // Add drop_rate if missing from old saves
-                    if (!persistedState.powerUpLevels?.drop_rate) {
-                        persistedState.powerUpLevels = {
-                            ...persistedState.powerUpLevels,
-                            drop_rate: 1
-                        };
-                    }
-                }
-                return persistedState;
+            version: 2,
+            migrate: (persistedState: unknown, version: number) => {
+                const raw = (persistedState && typeof persistedState === 'object'
+                    ? persistedState
+                    : {}) as Partial<PowerUpProgressionState>;
+
+                const levels: Record<PowerupType, number> = {
+                    double_stats: raw.powerUpLevels?.double_stats ?? 1,
+                    invulnerability: raw.powerUpLevels?.invulnerability ?? 1,
+                    magnet: raw.powerUpLevels?.magnet ?? 1,
+                    drop_rate: version < 2 ? (raw.powerUpLevels?.drop_rate ?? 1) : (raw.powerUpLevels?.drop_rate ?? 1)
+                };
+
+                return {
+                    totalLifetimeKills: raw.totalLifetimeKills ?? 0,
+                    spentPoints: raw.spentPoints ?? 0,
+                    powerUpLevels: levels
+                } as PowerUpProgressionState;
             }
         }
     )

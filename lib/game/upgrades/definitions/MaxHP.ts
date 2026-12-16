@@ -21,5 +21,5 @@ export const MaxHP: Upgrade = {
         p.hp = Math.min(p.maxHp, p.hp + (p.maxHp * 0.5));
     },
     getCurrentStat: (c) => `+${(c * 150) - (Math.floor(c / 5) * 75)} HP`,
-    isMaxed: (p: IPlayer) => MaxHP.count >= MaxHP.maxLevel
+    isMaxed: () => MaxHP.count >= MaxHP.maxLevel
 };

@@ -18,5 +18,5 @@ export const Pierce: Upgrade = {
         p.bulletSpeed += 5;
     },
     getCurrentStat: (c) => `+${c + (Math.floor(c / 5) * 2)} Pierce`,
-    isMaxed: (p: IPlayer) => Pierce.count >= Pierce.maxLevel
+    isMaxed: () => Pierce.count >= Pierce.maxLevel
 };

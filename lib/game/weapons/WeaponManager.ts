@@ -1,5 +1,6 @@
-import { Weapon } from './Weapon';
+import { Weapon, BulletSpawner, WeaponContext } from './Weapon';
 import { IPlayer, IEnemy } from '../types';
+import { SpatialHash } from '../SpatialHash';
 import { MainGun } from './MainGun';
 import { IonOrbs } from './IonOrbs';
 import { RepulsionField } from './RepulsionField';
@@ -9,19 +10,42 @@ export class WeaponManager {
     mainGun: MainGun;
     ionOrbs: IonOrbs;
     repulsionField: RepulsionField;
+    private readonly contextScratch: WeaponContext;
 
     constructor(player: IPlayer) {
         this.mainGun = new MainGun(player);
         this.ionOrbs = new IonOrbs(player);
         this.repulsionField = new RepulsionField(player);
 
-        // We can add them to a list for generic iteration, or call them explicitly to control order/logic
         this.weapons = [this.mainGun, this.ionOrbs, this.repulsionField];
+        this.contextScratch = {
+            delta: 1,
+            spatialHash: new SpatialHash<IEnemy>(96, 256, 256, 4),
+            frameCount: 0,
+            worldWidth: 2560,
+            worldHeight: 2560,
+            spawnBullet: () => { /* overwritten per update */ }
+        };
     }
 
-    update(delta: number, enemies: IEnemy[], frameCount: number, worldWidth: number, worldHeight: number, spawnBullet: (x: number, y: number, vx: number, vy: number, damage: number, pierce: number, size: number, isCrit: boolean) => void) {
-        for (const weapon of this.weapons) {
-            weapon.update(delta, enemies, frameCount, worldWidth, worldHeight, spawnBullet);
+    update(
+        delta: number,
+        spatialHash: SpatialHash<IEnemy>,
+        frameCount: number,
+        worldWidth: number,
+        worldHeight: number,
+        spawnBullet: BulletSpawner
+    ): void {
+        const ctx = this.contextScratch;
+        ctx.delta = delta;
+        ctx.spatialHash = spatialHash;
+        ctx.frameCount = frameCount;
+        ctx.worldWidth = worldWidth;
+        ctx.worldHeight = worldHeight;
+        ctx.spawnBullet = spawnBullet;
+
+        for (let i = 0; i < this.weapons.length; i++) {
+            this.weapons[i].update(ctx);
         }
     }
 }

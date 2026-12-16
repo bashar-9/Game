@@ -1,65 +1,108 @@
-// Camera system for scrollable world rendering
+// Camera system with sub-frame interpolation and quadratic trauma screen-shake
 
 export class Camera {
     x: number = 0;
     y: number = 0;
+    prevX: number = 0;
+    prevY: number = 0;
     width: number;
     height: number;
+    shakeOffsetX: number = 0;
+    shakeOffsetY: number = 0;
+    trauma: number = 0;
 
-    // Smoothing factor (0 = instant, higher = smoother/slower)
-    private smoothing: number = 0.1;
+    private readonly smoothSpeed: number = 9.0;
+    private readonly traumaDecayRate: number = 2.2;
+    private readonly maxShakeOffset: number = 18;
 
-    constructor(viewportWidth: number, viewportHeight: number) {
+    constructor(viewportWidth: number, viewportHeight: number, initialX: number = 0, initialY: number = 0) {
         this.width = viewportWidth;
         this.height = viewportHeight;
+        this.x = initialX;
+        this.y = initialY;
+        this.prevX = initialX;
+        this.prevY = initialY;
     }
 
-    /**
-     * Update camera position to follow target, clamped to world bounds.
-     * @param targetX - Target X (typically player.x)
-     * @param targetY - Target Y (typically player.y)
-     * @param worldWidth - Total world width
-     * @param worldHeight - Total world height
-     */
-    follow(targetX: number, targetY: number, worldWidth: number, worldHeight: number) {
-        // Desired camera position (centered on target)
-        const desiredX = targetX - this.width / 2;
-        const desiredY = targetY - this.height / 2;
+    snapshot(): void {
+        this.prevX = this.x;
+        this.prevY = this.y;
+    }
 
-        // Smooth interpolation
-        this.x += (desiredX - this.x) * this.smoothing;
-        this.y += (desiredY - this.y) * this.smoothing;
+    snapTo(targetX: number, targetY: number, worldWidth: number, worldHeight: number): void {
+        const maxCamX = Math.max(0, worldWidth - this.width);
+        const maxCamY = Math.max(0, worldHeight - this.height);
+        this.x = Math.max(0, Math.min(maxCamX, targetX - this.width / 2));
+        this.y = Math.max(0, Math.min(maxCamY, targetY - this.height / 2));
+        this.prevX = this.x;
+        this.prevY = this.y;
+    }
+
+    addTrauma(amount: number): void {
+        this.trauma = Math.min(1, Math.max(0, this.trauma + amount));
+    }
+
+    follow(
+        targetX: number,
+        targetY: number,
+        worldWidth: number,
+        worldHeight: number,
+        dtSec: number = 1 / 60
+    ): void {
+        const maxCamX = Math.max(0, worldWidth - this.width);
+        const maxCamY = Math.max(0, worldHeight - this.height);
+
+        const desiredX = Math.max(0, Math.min(maxCamX, targetX - this.width / 2));
+        const desiredY = Math.max(0, Math.min(maxCamY, targetY - this.height / 2));
+
+        // Exponential frame-rate-independent smoothing
+        const t = 1 - Math.exp(-this.smoothSpeed * dtSec);
+        this.x += (desiredX - this.x) * t;
+        this.y += (desiredY - this.y) * t;
 
         // Clamp to world bounds
-        this.x = Math.max(0, Math.min(worldWidth - this.width, this.x));
-        this.y = Math.max(0, Math.min(worldHeight - this.height, this.y));
+        this.x = Math.max(0, Math.min(maxCamX, this.x));
+        this.y = Math.max(0, Math.min(maxCamY, this.y));
+
+        // Decay quadratic trauma screen-shake
+        if (this.trauma > 0) {
+            this.trauma = Math.max(0, this.trauma - this.traumaDecayRate * dtSec);
+            const shake = this.trauma * this.trauma;
+            this.shakeOffsetX = (Math.random() * 2 - 1) * this.maxShakeOffset * shake;
+            this.shakeOffsetY = (Math.random() * 2 - 1) * this.maxShakeOffset * shake;
+        } else {
+            this.shakeOffsetX = 0;
+            this.shakeOffsetY = 0;
+        }
     }
 
-    /**
-     * Update viewport size (on window resize).
-     */
-    resize(newWidth: number, newHeight: number) {
+    getInterpolatedX(alpha: number): number {
+        return this.prevX + (this.x - this.prevX) * alpha;
+    }
+
+    getInterpolatedY(alpha: number): number {
+        return this.prevY + (this.y - this.prevY) * alpha;
+    }
+
+    resize(newWidth: number, newHeight: number): void {
         this.width = newWidth;
         this.height = newHeight;
     }
 
-    /**
-     * Check if a world-space rectangle is visible in the viewport.
-     * Used for culling off-screen entities.
-     */
-    isVisible(x: number, y: number, w: number, h: number): boolean {
+    isVisible(x: number, y: number, w: number, h: number, pad: number = 0): boolean {
+        const vx = this.x - pad;
+        const vy = this.y - pad;
+        const vw = this.width + pad * 2;
+        const vh = this.height + pad * 2;
         return !(
-            x + w < this.x ||
-            x > this.x + this.width ||
-            y + h < this.y ||
-            y > this.y + this.height
+            x + w < vx ||
+            x > vx + vw ||
+            y + h < vy ||
+            y > vy + vh
         );
     }
 
-    /**
-     * Check if a world-space circle is visible in the viewport.
-     */
-    isCircleVisible(cx: number, cy: number, radius: number): boolean {
-        return this.isVisible(cx - radius, cy - radius, radius * 2, radius * 2);
+    isCircleVisible(cx: number, cy: number, radius: number, pad: number = 0): boolean {
+        return this.isVisible(cx - radius, cy - radius, radius * 2, radius * 2, pad);
     }
 }

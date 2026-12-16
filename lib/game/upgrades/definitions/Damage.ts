@@ -22,5 +22,5 @@ export const Damage: Upgrade = {
         recalculatePlayerStats(p);
     },
     getCurrentStat: (c) => `+${(c + Math.floor(c / 5)) * 25}% Dmg`,
-    isMaxed: (p: IPlayer) => Damage.count >= Damage.maxLevel
+    isMaxed: () => Damage.count >= Damage.maxLevel
 };

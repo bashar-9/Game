@@ -2,210 +2,101 @@
 
 import { useGameStore } from '@/store/useGameStore';
 import { POWERUP_INFO, POWERUP_DURATIONS } from '@/lib/config';
-import { useEffect, useState } from 'react';
 import { GameIcon } from './GameIcons';
+import { cn } from '@/lib/utils';
 
-// Circular progress ring component
-function CircularProgress({
-    progress,
-    size,
-    strokeWidth,
-    color
-}: {
-    progress: number;
-    size: number;
-    strokeWidth: number;
-    color: string;
-}) {
-    const radius = (size - strokeWidth) / 2;
-    const circumference = radius * 2 * Math.PI;
-    const offset = circumference - (progress * circumference);
-
-    return (
-        <svg width={size} height={size} className="absolute inset-0">
-            {/* Background ring */}
-            <circle
-                cx={size / 2}
-                cy={size / 2}
-                r={radius}
-                fill="none"
-                stroke="rgba(255,255,255,0.1)"
-                strokeWidth={strokeWidth}
-            />
-            {/* Progress ring */}
-            <circle
-                cx={size / 2}
-                cy={size / 2}
-                r={radius}
-                fill="none"
-                stroke={color}
-                strokeWidth={strokeWidth}
-                strokeLinecap="round"
-                strokeDasharray={circumference}
-                strokeDashoffset={offset}
-                transform={`rotate(-90 ${size / 2} ${size / 2})`}
-                style={{
-                    filter: `drop-shadow(0 0 6px ${color})`,
-                    transition: 'stroke-dashoffset 0.1s linear'
-                }}
-            />
-        </svg>
-    );
+interface PowerupSlotProps {
+  type: 'double_stats' | 'invulnerability' | 'magnet';
+  duration: number;
+  maxDuration: number;
 }
 
-// Single powerup slot component
-function PowerupSlot({
-    type,
-    duration,
-    maxDuration,
-    isActive,
-    isMobile
-}: {
-    type: string;
-    duration: number;
-    maxDuration: number;
-    isActive: boolean;
-    isMobile: boolean;
-}) {
-    const info = POWERUP_INFO[type as keyof typeof POWERUP_INFO];
-    if (!info) return null;
+function PowerupSlot({ type, duration, maxDuration }: PowerupSlotProps) {
+  const info = POWERUP_INFO[type];
+  if (!info) return null;
 
-    // Use dynamic maxDuration if available, otherwise fallback to config default
-    const progress = isActive ? Math.min(1, Math.max(0, duration / maxDuration)) : 0;
-    const secondsLeft = Math.ceil(duration / 60);
+  const progress = Math.min(1, Math.max(0, duration / Math.max(1, maxDuration)));
+  const secondsLeft = Math.ceil(duration / 60);
+  const isLow = duration < 180;
 
-    // Blinking when low
-    const isLow = isActive && duration < 180; // < 3 seconds
-    const [blink, setBlink] = useState(false);
+  return (
+    <div
+      className={cn(
+        'pixel-panel-sm bg-[#0f141e]/95 p-1.5 sm:p-2 flex items-center gap-2 min-w-[44px] sm:min-w-[144px]',
+        isLow && 'animate-pixel-blink'
+      )}
+      style={{ borderColor: info.color }}
+    >
+      <div
+        className="w-8 h-8 sm:w-9 sm:h-9 bg-[#0b0e14] border border-[#334155] flex items-center justify-center shrink-0"
+        style={{ borderColor: info.color }}
+      >
+        <GameIcon id={info.emoji} size={20} />
+      </div>
 
-    useEffect(() => {
-        if (!isLow) {
-            setBlink(false);
-            return;
-        }
-        const interval = setInterval(() => setBlink(b => !b), 200);
-        return () => clearInterval(interval);
-    }, [isLow]);
-
-    const opacity = isLow && blink ? 0.4 : 1;
-
-    // Desktop: Full chip with name
-    // Mobile: Compact icon only
-    const size = isMobile ? 44 : 56;
-    const ringStroke = isMobile ? 3 : 4;
-
-    return (
-        <div
-            className={`
-                relative flex items-center gap-2 
-                ${isMobile ? 'p-1' : 'p-2 pr-4'}
-                rounded-xl backdrop-blur-md transition-all duration-200
-                ${isActive
-                    ? 'bg-black/60 border border-white/20'
-                    : 'bg-black/30 border border-white/5 opacity-40'
-                }
-            `}
-            style={{
-                opacity,
-                boxShadow: isActive ? `0 0 20px ${info.color}40` : 'none'
-            }}
-        >
-            {/* Icon with circular progress */}
-            <div
-                className="relative flex items-center justify-center"
-                style={{ width: size, height: size }}
-            >
-                <CircularProgress
-                    progress={progress}
-                    size={size}
-                    strokeWidth={ringStroke}
-                    color={isActive ? info.color : '#444'}
-                />
-                <span
-                    className="text-2xl z-10"
-                    style={{
-                        filter: isActive ? `drop-shadow(0 0 8px ${info.color})` : 'none',
-                        fontSize: isMobile ? '1.25rem' : '1.5rem'
-                    }}
-                >
-                    <GameIcon id={info.emoji} size={isMobile ? 20 : 24} />
-                </span>
-            </div>
-
-            {/* Desktop: Show name and timer */}
-            {!isMobile && (
-                <div className="flex flex-col min-w-[80px]">
-                    <span
-                        className="text-xs font-bold tracking-wide"
-                        style={{ color: isActive ? info.color : '#666' }}
-                    >
-                        {info.name}
-                    </span>
-                    <span className="text-[10px] text-white/60">
-                        {isActive ? `${secondsLeft}s` : 'Ready'}
-                    </span>
-                </div>
-            )}
-
-            {/* Mobile: Show timer badge when active */}
-            {isMobile && isActive && (
-                <div
-                    className="absolute -bottom-1 -right-1 text-[9px] font-bold px-1.5 py-0.5 rounded-full"
-                    style={{
-                        backgroundColor: info.color,
-                        color: '#000'
-                    }}
-                >
-                    {secondsLeft}
-                </div>
-            )}
+      <div className="flex-1 min-w-0 hidden sm:flex flex-col gap-1">
+        <div className="flex items-center justify-between gap-2">
+          <span
+            className="text-[10px] font-bold tracking-wider truncate"
+            style={{ color: info.color }}
+          >
+            {info.name}
+          </span>
+          <span className="text-[10px] font-mono text-slate-200 tabular-nums shrink-0">
+            {secondsLeft}s
+          </span>
         </div>
-    );
+
+        <div className="relative h-1.5 bg-[#0b0e14] border border-[#334155] overflow-hidden">
+          <div
+            className="h-full transition-[width] duration-75"
+            style={{
+              width: `${progress * 100}%`,
+              backgroundColor: info.color,
+            }}
+          />
+          <div className="absolute inset-0 pixel-segments pointer-events-none" />
+        </div>
+      </div>
+
+      {/* Mobile countdown pill */}
+      <span
+        className="sm:hidden text-[9px] font-mono font-bold px-1 py-0.5 text-[#0b0e14]"
+        style={{ backgroundColor: info.color }}
+      >
+        {secondsLeft}s
+      </span>
+    </div>
+  );
 }
+
+const POWERUP_TYPES = ['double_stats', 'invulnerability', 'magnet'] as const;
 
 export default function PowerupsHUD() {
-    const activePowerups = useGameStore(state => state.activePowerups || {});
-    const activeMaxDurations = useGameStore(state => state.activePowerupMaxDurations || {});
-    const [isMobile, setIsMobile] = useState(false);
+  const activePowerups = useGameStore((s) => s.activePowerups);
+  const activeMaxDurations = useGameStore((s) => s.activePowerupMaxDurations);
 
-    useEffect(() => {
-        const checkMobile = () => setIsMobile(window.innerWidth < 768);
-        checkMobile();
-        window.addEventListener('resize', checkMobile);
-        return () => window.removeEventListener('resize', checkMobile);
-    }, []);
+  const activeList = POWERUP_TYPES.filter((t) => (activePowerups?.[t] ?? 0) > 0);
+  if (activeList.length === 0) return null;
 
-    const powerupTypes = ['double_stats', 'invulnerability', 'magnet'] as const;
+  return (
+    <div className="fixed z-20 pointer-events-none right-2 sm:right-4 bottom-8 sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2">
+      <div className="flex flex-col gap-2">
+        {activeList.map((type) => {
+          const duration = activePowerups[type] || 0;
+          const maxDuration =
+            activeMaxDurations?.[type] || POWERUP_DURATIONS[type] || 900;
 
-    return (
-        <div
-            className={`
-                fixed z-20 pointer-events-none
-                ${isMobile
-                    ? 'right-2 top-1/2 -translate-y-1/2'
-                    : 'right-4 top-1/2 -translate-y-1/2'
-                }
-            `}
-        >
-            <div className={`flex flex-col ${isMobile ? 'gap-2' : 'gap-3'}`}>
-                {powerupTypes.map(type => {
-                    const duration = activePowerups[type] || 0;
-
-                    // Only show active powerups
-                    if (duration <= 0) return null;
-
-                    return (
-                        <PowerupSlot
-                            key={type}
-                            type={type}
-                            duration={duration}
-                            maxDuration={activeMaxDurations[type] || POWERUP_DURATIONS[type] || 900}
-                            isActive={true}
-                            isMobile={isMobile}
-                        />
-                    );
-                })}
-            </div>
-        </div>
-    );
+          return (
+            <PowerupSlot
+              key={type}
+              type={type}
+              duration={duration}
+              maxDuration={maxDuration}
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
 }
